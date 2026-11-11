@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { useLocation, useSearchParams } from 'react-router'
 
 import { type Schemas, api, unwrap } from '../api/client'
+import { Loading } from '../shared/Loading'
 import {
   addDays,
   formatRange,
@@ -152,7 +153,7 @@ export function WorkoutsPage() {
         ))}
       </div>
 
-      {workouts.isPending && <p className="muted">Завантаження…</p>}
+      {workouts.isPending && <Loading />}
       {workouts.isError && !isUnauthorized(workouts.error) && (
         <p className="error">Не вдалося завантажити тренування.</p>
       )}

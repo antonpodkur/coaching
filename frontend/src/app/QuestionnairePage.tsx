@@ -6,6 +6,7 @@ import { Avatar } from '../shared/Avatar'
 import { BackLink } from '../shared/BackLink'
 import { FormVideoTile } from '../shared/FormVideoTile'
 import { InstallRow } from '../shared/InstallCard'
+import { Loading } from '../shared/Loading'
 import { PhotoGrid } from '../shared/PhotoGrid'
 import { Screen } from '../shared/Screen'
 import { holdClosing } from '../shared/closingGuard'
@@ -66,9 +67,11 @@ export function QuestionnairePage({
     return (
       <Screen>
         {top}
-        <p className={questionnaire.isError ? 'error' : 'muted'}>
-          {questionnaire.isError ? 'Не вдалося завантажити анкету.' : 'Завантаження…'}
-        </p>
+        {questionnaire.isError ? (
+          <p className="error">Не вдалося завантажити анкету.</p>
+        ) : (
+          <Loading />
+        )}
       </Screen>
     )
   }
@@ -81,7 +84,8 @@ export function QuestionnairePage({
           Необов’язково, але так програма буде точніше під тебе. Бачить лише {coachName}.
         </p>
       </header>
-      <AnswersForm saved={questionnaire.data} />
+      {/* Starts again once the server's copy is in, not from an older one kept on the phone. */}
+      <AnswersForm key={String(questionnaire.isFetchedAfterMount)} saved={questionnaire.data} />
       <GymSection questionnaire={questionnaire.data} />
       {onSignOut && (
         <button

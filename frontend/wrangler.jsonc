@@ -1,14 +1,22 @@
-// Cloudflare Workers: serves the built app (dist/) as static assets, with no
-// Worker code. Workers Builds runs `pnpm build` here on every push to main;
-// see docs/DEPLOY.md.
+// Cloudflare Workers: serves the built app (dist/) as static assets, and
+// passes `/api/*` on to the backend (worker/index.ts). Workers Builds runs
+// `pnpm build` here on every push to main; see docs/DEPLOY.md.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "coaching",
   "compatibility_date": "2026-10-01",
+  "main": "./worker/index.ts",
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
     // Paths without a file (/app, /coach/clients/…) get index.html, and the
     // router takes over.
     "not_found_handling": "single-page-application",
+    // Only the API runs the Worker; everything else is served as before.
+    "run_worker_first": ["/api/*"],
+  },
+  "vars": {
+    // Render's address for the backend, without a trailing `/`.
+    "API_ORIGIN": "https://coaching-api-wuwp.onrender.com",
   },
 }

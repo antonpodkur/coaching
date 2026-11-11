@@ -15,7 +15,7 @@ import { WeightPage } from './WeightPage'
 import { WorkoutPage } from './WorkoutPage'
 import { CoachCardContext } from './coachCard'
 import { flush, onDrained, useOutboxStatus } from './outbox'
-import { MY_WORKOUTS_KEY } from './workouts'
+import { MY_WORKOUTS_KEY, prefetchMyWorkout } from './workouts'
 
 /**
  * The client's side of the app: today, a workout, an exercise, the report.
@@ -35,6 +35,19 @@ export function ClientApp({
   useEffect(() => {
     void flush()
     return onDrained(() => void queryClient.invalidateQueries({ queryKey: MY_WORKOUTS_KEY }))
+  }, [queryClient])
+
+  // A workout starts loading as the finger lands on any link to it, before
+  // the tap is even over.
+  useEffect(() => {
+    const onPress = (event: PointerEvent) => {
+      const link =
+        event.target instanceof Element ? event.target.closest('a[href^="/app/workouts/"]') : null
+      const id = link?.getAttribute('href')?.split('/')[3]
+      if (id) prefetchMyWorkout(queryClient, id)
+    }
+    document.addEventListener('pointerdown', onPress, { passive: true })
+    return () => document.removeEventListener('pointerdown', onPress)
   }, [queryClient])
 
   // Closing the app now would leave logged sets on the phone until next time.

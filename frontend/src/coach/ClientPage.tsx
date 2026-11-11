@@ -6,6 +6,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError, type Schemas, api, unwrap } from '../api/client'
 import { Avatar } from '../shared/Avatar'
 import { BackLink } from '../shared/BackLink'
+import { Loading } from '../shared/Loading'
 import { Sheet } from '../shared/Sheet'
 import { addDays, formatDay, formatShortDate } from '../shared/format'
 import { nutritionSummary } from '../shared/nutrition'
@@ -24,7 +25,8 @@ import { InviteCard, type ShownInvite } from './InviteCard'
 import { ReportCard } from './ReportCard'
 import { WorkoutRow } from './WorkoutRow'
 import {
-  clientQuery,
+  clientWorkoutsQuery,
+  listedClientQuery,
   nutritionQuery,
   payment,
   planned,
@@ -43,14 +45,10 @@ export function ClientPage() {
   const [invite, setInvite] = useState<ShownInvite | null>(null)
   const [choosing, setChoosing] = useState(false)
 
-  const client = useQuery(clientQuery(id))
+  const client = useQuery(listedClientQuery(queryClient, id))
   const weight = useQuery(weightQuery(id))
   const nutrition = useQuery(nutritionQuery(id))
-  const workouts = useQuery({
-    queryKey: [...WORKOUTS_KEY, 'client', id],
-    queryFn: async () =>
-      unwrap(await api.GET('/coach/clients/{id}/workouts', { params: { path: { id } } })),
-  })
+  const workouts = useQuery(clientWorkoutsQuery(id))
   // The newest report leads the page, the way Dasha checks in on a client.
   const reported = workouts.data?.find((workout) => workout.report)
   const report = useQuery({ ...resultsQuery(reported?.id ?? ''), enabled: reported !== undefined })
@@ -87,20 +85,17 @@ export function ClientPage() {
   })
 
   const back = <BackLink to={base} label="Клієнти" />
-  if (client.isPending) {
+  // A failed refresh leaves what is on screen, unless the client is gone.
+  const missing = client.error instanceof ApiError && client.error.status === 404
+  if (!client.data || missing) {
     return (
       <section className="page">
         {back}
-        <p className="muted">Завантаження…</p>
-      </section>
-    )
-  }
-  if (client.isError) {
-    const missing = client.error instanceof ApiError && client.error.status === 404
-    return (
-      <section className="page">
-        {back}
-        <p className="error">{missing ? 'Такого клієнта немає.' : 'Не вдалося завантажити.'}</p>
+        {client.isError ? (
+          <p className="error">{missing ? 'Такого клієнта немає.' : 'Не вдалося завантажити.'}</p>
+        ) : (
+          <Loading />
+        )}
       </section>
     )
   }
@@ -224,7 +219,7 @@ export function ClientPage() {
       )}
       {invite && <InviteCard invite={invite} onClose={() => setInvite(null)} />}
 
-      {loading && <p className="muted">Завантаження…</p>}
+      {loading && <Loading rows={2} />}
 
       {reported && report.data && <LatestReport key={reported.id} results={report.data} />}
 

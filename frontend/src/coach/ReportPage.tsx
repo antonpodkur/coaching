@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 
 import { ApiError, api, unwrap } from '../api/client'
 import { BackLink } from '../shared/BackLink'
+import { Loading } from '../shared/Loading'
 import { CopyIcon } from '../shared/icons'
 import { ReportCard } from './ReportCard'
 import { useBackTarget } from './backTarget'
@@ -45,9 +46,11 @@ export function ReportPage() {
     return (
       <section className="page">
         {back}
-        <p className={results.isError ? 'error' : 'muted'}>
-          {results.isError ? (missing ? 'Такого тренування немає.' : 'Не вдалося завантажити.') : 'Завантаження…'}
-        </p>
+        {results.isError ? (
+          <p className="error">{missing ? 'Такого тренування немає.' : 'Не вдалося завантажити.'}</p>
+        ) : (
+          <Loading />
+        )}
       </section>
     )
   }

@@ -6,6 +6,7 @@ import { Link, useParams } from 'react-router'
 import { type Schemas, api } from '../api/client'
 import { BackLink } from '../shared/BackLink'
 import { FormVideoTile } from '../shared/FormVideoTile'
+import { Loading } from '../shared/Loading'
 import { PhotoGrid } from '../shared/PhotoGrid'
 import { VideoPlayer } from '../shared/VideoPlayer'
 import { confirmAction } from '../shared/dialogs'
@@ -51,7 +52,7 @@ export function ExerciseScreen() {
     return (
       <Screen>
         {back}
-        <p className="muted">{workout.data ? 'Такої вправи немає.' : 'Завантаження…'}</p>
+        {workout.data ? <p className="muted">Такої вправи немає.</p> : <Loading />}
       </Screen>
     )
   }

@@ -3,7 +3,8 @@
 //!
 //! Every notification is first a row in `notifications`, unique per kind,
 //! subject and date, so repeating a step never sends twice. The row is sent
-//! right away; if Telegram fails, the background jobs retry it (see `jobs`).
+//! right after the request has answered (see `background`); if Telegram
+//! fails, the background jobs retry it (see `jobs`).
 //! The push goes out once, on the first try, and a retry does not repeat it.
 //! The text is built when sending, from the data as it is then: a retried
 //! reminder for a workout that has since been finished is skipped instead of
@@ -273,11 +274,16 @@ pub async fn nutrition_changed(state: &AppState, target_id: Uuid) -> anyhow::Res
     Ok(true)
 }
 
-/// Sends a queued message now; if that fails, the jobs try again later.
+/// Sends a queued message once the request has answered; if that fails, the
+/// jobs try again later.
 async fn send_or_leave_for_retry(state: &AppState, id: Uuid) {
-    if let Err(err) = deliver(state, id, Utc::now()).await {
-        tracing::warn!(error = ?err, %id, "could not send a bot message; the jobs will retry");
-    }
+    let sender = state.clone();
+    let send = async move {
+        if let Err(err) = deliver(&sender, id, Utc::now()).await {
+            tracing::warn!(error = ?err, %id, "could not send a bot message; the jobs will retry");
+        }
+    };
+    state.background.run(send).await;
 }
 
 /// `«Спина»`, or `fallback` for a workout without a title.

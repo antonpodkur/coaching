@@ -1,7 +1,7 @@
 // First, so that in the landing page's demo no module reaches the real storage.
 import './demo/isolate'
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -32,6 +32,7 @@ import { ScreenTransitions } from './shared/ScreenTransitions'
 import { UpdateNote } from './shared/UpdateNote'
 import { registerServiceWorker } from './shared/appUpdate'
 import { placeCaretOnFocus } from './shared/fieldFocus'
+import { errorFeedback, tickOnPicks } from './shared/haptics'
 import { trackHistory } from './shared/history'
 import { listenForInstallPrompt } from './shared/installPrompt'
 import { listenForNotifications } from './shared/push'
@@ -39,7 +40,20 @@ import { playScreenTransitions } from './shared/screenMotion'
 import './styles.css'
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      refetchOnWindowFocus: false,
+      // Loaded as a finger landed on a link, it is not loaded again as the
+      // screen opens a moment later; nor on a quick step back and forth.
+      staleTime: 10_000,
+      // Kept in memory for the day, and so on the phone (shared/keptData.ts):
+      // a screen opened again shows at once and refreshes itself.
+      gcTime: 24 * 60 * 60 * 1000,
+    },
+  },
+  // Anything tapped that then failed buzzes, along with what the screen says.
+  mutationCache: new MutationCache({ onError: () => errorFeedback() }),
 })
 
 // A client's workouts or Dasha's workspace, whoever signs in. Inside Telegram
@@ -98,6 +112,7 @@ if (!demo) {
   registerServiceWorker()
   listenForInstallPrompt()
   listenForNotifications((url) => void router.navigate(url))
+  tickOnPicks()
 }
 
 const root = document.getElementById('root')

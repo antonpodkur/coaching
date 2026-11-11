@@ -5,6 +5,7 @@ import { useParams } from 'react-router'
 import { ApiError } from '../api/client'
 import { BackLink } from '../shared/BackLink'
 import { FormVideoTile } from '../shared/FormVideoTile'
+import { Loading } from '../shared/Loading'
 import { PhotoGrid } from '../shared/PhotoGrid'
 import { formatAge } from '../shared/format'
 import { SEX_WORD, clientQuery, questionnaireQuery } from './clients'
@@ -28,9 +29,11 @@ export function ClientQuestionnairePage() {
     return (
       <section className="page">
         {back}
-        <p className={failed ? 'error' : 'muted'}>
-          {failed ? (missing ? 'Такого клієнта немає.' : 'Не вдалося завантажити.') : 'Завантаження…'}
-        </p>
+        {failed ? (
+          <p className="error">{missing ? 'Такого клієнта немає.' : 'Не вдалося завантажити.'}</p>
+        ) : (
+          <Loading />
+        )}
       </section>
     )
   }

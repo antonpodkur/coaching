@@ -4,6 +4,7 @@ import { useParams } from 'react-router'
 
 import { ApiError } from '../api/client'
 import { BackLink } from '../shared/BackLink'
+import { Loading } from '../shared/Loading'
 import { WeightHistory } from '../shared/WeightHistory'
 import { clientQuery, weightQuery } from './clients'
 import { isUnauthorized, useCoach } from './context'
@@ -25,9 +26,11 @@ export function ClientWeightPage() {
     return (
       <section className="page">
         {back}
-        <p className={failed ? 'error' : 'muted'}>
-          {failed ? (missing ? 'Такого клієнта немає.' : 'Не вдалося завантажити.') : 'Завантаження…'}
-        </p>
+        {failed ? (
+          <p className="error">{missing ? 'Такого клієнта немає.' : 'Не вдалося завантажити.'}</p>
+        ) : (
+          <Loading />
+        )}
       </section>
     )
   }

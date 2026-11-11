@@ -77,7 +77,8 @@ The database has no access from the internet (`ipAllowList: []`). Only the backe
    - **Root directory:** `frontend`
    - **Build command:** `pnpm build`
    - **Deploy command:** `npx wrangler deploy` (the default)
-   - **Build variables:** `VITE_API_URL` = the Render address from step 4, without a trailing `/`. It is a build variable, not a runtime one: Vite bakes it into the app.
+   - **Build variables:** `VITE_API_URL` = `/api`. It is a build variable, not a runtime one: Vite bakes it into the app.
+   - In `frontend/wrangler.jsonc`, set `vars.API_ORIGIN` to the Render address from step 4, without a trailing `/`. The Worker (`frontend/worker/index.ts`) passes `/api/*` on to it, so the app and the API share one address: a phone keeps one connection, and the browser skips the CORS check before each call. `VITE_API_URL` can also be the Render address itself; the app then calls it directly, one round trip slower per call.
 3. Deploy. Then open `https://coaching.<subdomain>.workers.dev/app` in a browser. It should show the sign-in ("Вхід" and a four-digit code), which means it is served.
 4. Optional: under the build settings' watch paths, include only `frontend/**`, so backend-only pushes don't rebuild the frontend.
 
@@ -184,4 +185,4 @@ To move to a domain:
 3. **The old address:** set the old and new addresses in `frontend/src/app/moved.ts`, and deploy. The old address then sends Telegram and browser tabs on to the same page at the new one. The app installed from it shows "Застосунок переїхав" with a link to the new install page, and drops its notifications.
 4. **Backend:** in Render, set `FRONTEND_ORIGIN` to the new address. Only that address may call the API, so do this right after step 3. The bot's menu button and every link the bot sends follow it on the next start.
 5. **@BotFather:** /mybots > the bot > Bot Settings > Configure Mini App > Edit Mini App URL > `<new address>/app`. Invite links (`t.me/<bot>?startapp=…`) open this address; they keep working without it, through the old address, but take a detour.
-6. **Optional, the API's own address:** Render > the service > Settings > Custom Domains > add `api.<domain>`, create the CNAME it asks for in Cloudflare DNS as "DNS only" (grey cloud), wait for the certificate, then set the `VITE_API_URL` build variable in Workers Builds to `https://api.<domain>` and redeploy. Not needed for the move: the API's address isn't stored on phones.
+6. **Optional, the API's own address:** Render > the service > Settings > Custom Domains > add `api.<domain>`, create the CNAME it asks for in Cloudflare DNS as "DNS only" (grey cloud), wait for the certificate, then set `vars.API_ORIGIN` in `frontend/wrangler.jsonc` to `https://api.<domain>` and push. Not needed for the move: the app calls `/api` on its own address, and the API's address isn't stored on phones.

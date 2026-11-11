@@ -199,13 +199,18 @@ async fn mark_failed(state: &AppState, id: Uuid) -> sqlx::Result<()> {
     Ok(())
 }
 
-/// Tells Dasha about a ready video; a failed send is retried by the jobs.
+/// Tells Dasha about a ready video once the request has answered; a failed
+/// send is retried by the jobs.
 async fn announce(state: &AppState, id: Uuid, date: NaiveDate, now: DateTime<Utc>) {
     match notify::queue(state, Kind::FormVideo, id, date).await {
         Ok(Some(notification)) => {
-            if let Err(err) = notify::deliver(state, notification, now).await {
-                tracing::warn!(error = ?err, "could not tell Dasha about a client video; will retry");
-            }
+            let sender = state.clone();
+            let send = async move {
+                if let Err(err) = notify::deliver(&sender, notification, now).await {
+                    tracing::warn!(error = ?err, "could not tell Dasha about a client video; will retry");
+                }
+            };
+            state.background.run(send).await;
         }
         Ok(None) => {}
         Err(err) => tracing::warn!(error = ?err, "could not queue the client video message"),

@@ -4,6 +4,7 @@ import { useParams } from 'react-router'
 
 import { ApiError, type Schemas, api, unwrap } from '../api/client'
 import { BackLink } from '../shared/BackLink'
+import { Loading } from '../shared/Loading'
 import { formatDate, localDate } from '../shared/format'
 import { kcal, nutritionSummary } from '../shared/nutrition'
 import { clientQuery, nutritionQuery } from './clients'
@@ -26,9 +27,11 @@ export function ClientNutritionPage() {
     return (
       <section className="page">
         {back}
-        <p className={failed ? 'error' : 'muted'}>
-          {failed ? (missing ? 'Такого клієнта немає.' : 'Не вдалося завантажити.') : 'Завантаження…'}
-        </p>
+        {failed ? (
+          <p className="error">{missing ? 'Такого клієнта немає.' : 'Не вдалося завантажити.'}</p>
+        ) : (
+          <Loading />
+        )}
       </section>
     )
   }
@@ -44,7 +47,8 @@ export function ClientNutritionPage() {
       <p className="muted small">
         Норма на кожен день, доки ти її не зміниш. Після збереження бот надішле клієнту нові цифри.
       </p>
-      <TargetForm clientId={id} current={current} />
+      {/* Starts again once the server's copy is in, not from an older one kept on the phone. */}
+      <TargetForm key={String(nutrition.isFetchedAfterMount)} clientId={id} current={current} />
       {earlier.length > 0 && (
         <section className="stack" aria-labelledby="earlier-title">
           <h2 id="earlier-title" className="section-title">

@@ -3,8 +3,8 @@ use std::sync::Arc;
 use sqlx::PgPool;
 
 use crate::{
-    auth::jwt::JwtKeys, config::Config, push::PushClient, storage::StorageClient,
-    telegram::TelegramClient, video::StreamClient,
+    auth::jwt::JwtKeys, background::Background, config::Config, push::PushClient,
+    storage::StorageClient, telegram::TelegramClient, video::StreamClient,
 };
 
 #[derive(Clone)]
@@ -21,6 +21,8 @@ pub struct AppState {
     pub storage: Option<StorageClient>,
     /// Web push from the installed app; `None` turns it off.
     pub push: Option<PushClient>,
+    /// Where work that a reply doesn't wait for runs.
+    pub background: Background,
 }
 
 impl AppState {
@@ -35,7 +37,13 @@ impl AppState {
             client_videos: None,
             storage: None,
             push: None,
+            background: Background::default(),
         }
+    }
+
+    pub fn with_background(mut self, background: Background) -> Self {
+        self.background = background;
+        self
     }
 
     pub fn with_video(mut self, video: Option<StreamClient>) -> Self {

@@ -6,12 +6,14 @@ export type AppSession = Schemas['AppSession']
 /** The signed-in person in the query cache, inside Telegram or not. */
 export const SESSION_KEY = ['session']
 
-// Inside Telegram every launch signs in afresh; the last session is kept for
-// a gym with no signal.
+// Inside Telegram every launch signs in afresh. The last session is kept, so
+// the app opens on it at once while that happens, and in a gym with no signal.
 
 const MINI_APP_KEY = 'mini_app_session'
 /** A little under the token's 12 hours, so a cached session is never expired. */
 const MAX_AGE_MS = 11 * 60 * 60 * 1000
+/** Opened on even after its token has run out, for the screens the phone kept. */
+const KEPT_MS = 30 * 24 * 60 * 60 * 1000
 
 interface Remembered {
   session: AppSession
@@ -29,17 +31,43 @@ export function rememberSession(session: AppSession, telegramUserId: number | un
   }
 }
 
-/** The remembered Mini App session, if it is recent and belongs to this Telegram user. */
-export function recalledSession(telegramUserId: number | undefined): AppSession | null {
+/**
+ * The Mini App's last session for this Telegram user, up to a month old, and
+ * whether its token still works.
+ */
+export function lastSession(
+  telegramUserId: number | undefined,
+): { session: AppSession; tokenWorks: boolean } | null {
   try {
     const raw = localStorage.getItem(MINI_APP_KEY)
     if (!raw) return null
     const saved = JSON.parse(raw) as Remembered
-    const fresh = Date.now() - saved.savedAt < MAX_AGE_MS
-    return fresh && saved.telegramUserId === telegramUserId ? saved.session : null
+    const age = Date.now() - saved.savedAt
+    if (saved.telegramUserId !== telegramUserId || age > KEPT_MS) return null
+    return { session: saved.session, tokenWorks: age < MAX_AGE_MS }
   } catch {
     return null
   }
+}
+
+/** The remembered Mini App session, if its token still works and it belongs to this Telegram user. */
+export function recalledSession(telegramUserId: number | undefined): AppSession | null {
+  const last = lastSession(telegramUserId)
+  return last?.tokenWorks ? last.session : null
+}
+
+/** Forgets the Mini App's session, e.g. once the backend no longer lets this person in. */
+export function forgetSession() {
+  try {
+    localStorage.removeItem(MINI_APP_KEY)
+  } catch {
+    // Nothing kept, nothing to forget.
+  }
+}
+
+/** Whose data the phone keeps for this session (shared/savedData.ts). */
+export function sessionOwner(session: AppSession): string {
+  return session.role === 'coach' ? `coach:${session.coach.id}` : `client:${session.client.id}`
 }
 
 // Outside Telegram the session from the bot sign-in lasts a month and is

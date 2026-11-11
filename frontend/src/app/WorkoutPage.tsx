@@ -2,6 +2,7 @@ import { Link, useParams } from 'react-router'
 
 import { Avatar } from '../shared/Avatar'
 import { BackLink } from '../shared/BackLink'
+import { Loading } from '../shared/Loading'
 import { formatShortDate, formatTarget, plural } from '../shared/format'
 import { CheckIcon } from '../shared/icons'
 import { Screen } from '../shared/Screen'
@@ -21,13 +22,15 @@ export function WorkoutPage() {
     return (
       <Screen>
         {back}
-        <p className="muted">
-          {workout.isError
-            ? 'Не вдалося відкрити тренування.'
-            : workout.fetchStatus === 'paused'
-              ? 'Немає зв’язку. Тренування відкриється, щойно телефон підключиться.'
-              : 'Завантаження…'}
-        </p>
+        {workout.isError || workout.fetchStatus === 'paused' ? (
+          <p className="muted">
+            {workout.isError
+              ? 'Не вдалося відкрити тренування.'
+              : 'Немає зв’язку. Тренування відкриється, щойно телефон підключиться.'}
+          </p>
+        ) : (
+          <Loading />
+        )}
       </Screen>
     )
   }

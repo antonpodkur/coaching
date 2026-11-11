@@ -4,9 +4,13 @@ import path from 'node:path'
 
 import type { Plugin } from 'vite'
 
-/** Only used when the app is installed, or not by the app at all (the landing page). */
+/**
+ * Only used when the app is installed, or not by the app at all: the landing
+ * page, and Telegram's script at its old address (the app loads the copy in
+ * `assets/`, see telegram/plugin.ts).
+ */
 const NOT_KEPT =
-  /^(_headers|_redirects|robots\.txt|sw\.js|home\.html|en\.html)$|^assets\/landing-|\.(png|woff)$/
+  /^(_headers|_redirects|robots\.txt|sw\.js|home\.html|en\.html|telegram-web-app\.js)$|^assets\/landing-|\.(png|woff)$/
 const PLACEHOLDER = "{ version: 'dev', files: [] }"
 
 /**

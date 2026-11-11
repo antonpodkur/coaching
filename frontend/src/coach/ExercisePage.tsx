@@ -4,6 +4,7 @@ import { useNavigate, useParams } from 'react-router'
 
 import { ApiError, type Schemas, api, unwrap } from '../api/client'
 import { BackLink } from '../shared/BackLink'
+import { Loading } from '../shared/Loading'
 import { goBackTo } from '../shared/history'
 import { PhotoGrid } from '../shared/PhotoGrid'
 import { VideoPlayer } from '../shared/VideoPlayer'
@@ -37,28 +38,30 @@ export function ExercisePage() {
   }, [exercise.error, onUnauthorized])
 
   const back = <BackLink to={`${base}/exercises`} label="Вправи" />
-  if (exercise.isPending) {
+  // A failed refresh leaves what is on screen, unless the exercise is gone.
+  const missing = exercise.error instanceof ApiError && exercise.error.status === 404
+  if (!exercise.data || missing) {
     return (
       <section className="page">
         {back}
-        <p className="muted">Завантаження…</p>
-      </section>
-    )
-  }
-  if (exercise.isError) {
-    const missing = exercise.error instanceof ApiError && exercise.error.status === 404
-    return (
-      <section className="page">
-        {back}
-        <p className="error">{missing ? 'Такої вправи немає.' : 'Не вдалося завантажити вправу.'}</p>
+        {exercise.isError ? (
+          <p className="error">{missing ? 'Такої вправи немає.' : 'Не вдалося завантажити вправу.'}</p>
+        ) : (
+          <Loading />
+        )}
       </section>
     )
   }
   return (
     <section className="page">
       {back}
-      {/* Remount the form when another exercise opens, so it starts from that one. */}
-      <ExerciseForm key={exercise.data.id} exercise={exercise.data} />
+      {/* Remount the form when another exercise opens, so it starts from that
+          one, and once the server's copy is in, so it never saves over newer
+          data from an older copy kept on the phone. */}
+      <ExerciseForm
+        key={`${exercise.data.id}:${exercise.isFetchedAfterMount}`}
+        exercise={exercise.data}
+      />
       <VideoSection exercise={exercise.data} />
       <PhotosSection exercise={exercise.data} />
       <ArchiveButton exercise={exercise.data} />

@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 
 import type { Schemas } from '../api/client'
 import { Avatar } from '../shared/Avatar'
+import { Loading } from '../shared/Loading'
 import {
   formatKg,
   formatShortDate,
@@ -76,7 +77,7 @@ export function HomePage({ client }: { client: Schemas['ClientProfile'] }) {
 
       <WeekStrip workouts={all} today={today} />
 
-      {workouts.isPending && <p className="muted">Завантаження…</p>}
+      {workouts.isPending && workouts.fetchStatus === 'fetching' && <Loading rows={2} />}
       {!workouts.data && workouts.fetchStatus === 'paused' && (
         <p className="muted">Немає зв’язку. Тренування з’являться, щойно телефон підключиться.</p>
       )}

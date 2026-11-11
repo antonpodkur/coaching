@@ -4,8 +4,11 @@ import { useNavigate } from 'react-router'
 
 import { ApiError, api, setSessionToken, unwrap } from '../api/client'
 import { CoachWorkspace } from '../coach/CoachWorkspace'
+import { KeepData } from '../shared/KeepData'
+import { Loading } from '../shared/Loading'
 import { Screen } from '../shared/Screen'
 import { installedOnIphone } from '../shared/device'
+import { forgetKeptData } from '../shared/keptData'
 import { stopPush, syncPush } from '../shared/push'
 import { ClientApp } from './ClientApp'
 import { SignIn } from './SignIn'
@@ -17,6 +20,7 @@ import {
   oldCoachToken,
   saveSession,
   savedSession,
+  sessionOwner,
   syncTimezone,
 } from './session'
 
@@ -76,6 +80,7 @@ export function StandaloneApp() {
     refetchOnWindowFocus: true,
     retry: false,
     networkMode: 'always',
+    meta: { keep: false },
   })
 
   useEffect(() => (installedOnIphone() ? installSwipeBack() : undefined), [])
@@ -95,7 +100,9 @@ export function StandaloneApp() {
     setSessionToken(null)
     saveSession(null)
     setSignedOut(true)
-    queryClient.removeQueries({ queryKey: SESSION_KEY })
+    // Nothing of theirs stays on this phone for whoever signs in next.
+    forgetKeptData()
+    queryClient.removeQueries()
     // Whoever signs in next starts at their home screen.
     void navigate('/app', { replace: true })
   }, [queryClient, navigate])
@@ -114,21 +121,25 @@ export function StandaloneApp() {
             </button>
           </>
         ) : (
-          <p className="muted">Завантаження…</p>
+          <Loading />
         )}
       </Screen>
     )
   }
 
-  if (session.data.role === 'coach') {
-    return (
-      <CoachWorkspace
-        base="/app"
-        coach={session.data.coach}
-        onUnauthorized={signOut}
-        onSignOut={signOut}
-      />
-    )
-  }
-  return <ClientApp client={session.data.client} onSignOut={signOut} />
+  const owner = sessionOwner(session.data)
+  return (
+    <KeepData key={owner} owner={owner}>
+      {session.data.role === 'coach' ? (
+        <CoachWorkspace
+          base="/app"
+          coach={session.data.coach}
+          onUnauthorized={signOut}
+          onSignOut={signOut}
+        />
+      ) : (
+        <ClientApp client={session.data.client} onSignOut={signOut} />
+      )}
+    </KeepData>
+  )
 }

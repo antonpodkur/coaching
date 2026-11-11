@@ -5,8 +5,10 @@ import { useNavigate, useParams } from 'react-router'
 
 import { ApiError, api, unwrap } from '../../api/client'
 import { BackLink } from '../../shared/BackLink'
+import { Loading } from '../../shared/Loading'
 import { goBackTo } from '../../shared/history'
 import { plural } from '../../shared/format'
+import { successFeedback } from '../../shared/haptics'
 import { CheckIcon, PlusIcon } from '../../shared/icons'
 import { EASE_IOS } from '../../shared/motion'
 import { useNotesAbove } from '../../shared/notesAbove'
@@ -34,12 +36,14 @@ export function BuilderPage() {
     // The builder keeps its own working copy; never swap it out underneath her.
     staleTime: Infinity,
     gcTime: 0,
+    // Nor opened from an old copy kept on the phone (shared/keptData.ts).
+    meta: { keep: false },
   })
   useEffect(() => {
     if (isUnauthorized(workout.error)) onUnauthorized()
   }, [workout.error, onUnauthorized])
 
-  if (workout.isPending) return <p className="muted">Завантаження…</p>
+  if (workout.isPending) return <Loading />
   if (workout.isError) {
     const missing = workout.error instanceof ApiError && workout.error.status === 404
     return <p className="error">{missing ? 'Такого тренування немає.' : 'Не вдалося завантажити тренування.'}</p>
@@ -166,6 +170,7 @@ function Builder({ workout, onReload }: { workout: Workout; onReload: () => void
       )
     },
     onSuccess: (result) => {
+      successFeedback()
       setPublished({ status: result.workout.status, notified: result.client_notified })
       void queryClient.invalidateQueries({ queryKey: WORKOUTS_KEY })
     },

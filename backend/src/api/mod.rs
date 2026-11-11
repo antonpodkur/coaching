@@ -13,6 +13,8 @@ pub mod telegram;
 pub mod weight;
 pub mod workouts;
 
+use std::time::Duration;
+
 use axum::{
     Router,
     extract::DefaultBodyLimit,
@@ -142,7 +144,10 @@ pub fn router(state: AppState) -> Router {
             Method::PATCH,
             Method::DELETE,
         ])
-        .allow_headers([AUTHORIZATION, CONTENT_TYPE, IF_MATCH]);
+        .allow_headers([AUTHORIZATION, CONTENT_TYPE, IF_MATCH])
+        // Without it a browser asks again for nearly every call, which costs a
+        // round trip each time. Browsers cap it lower (Chrome at 2 hours).
+        .max_age(Duration::from_secs(2 * 60 * 60));
 
     Router::new()
         .route("/health", get(health::health))

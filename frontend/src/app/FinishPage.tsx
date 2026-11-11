@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router'
 
 import type { Schemas } from '../api/client'
 import { BackLink } from '../shared/BackLink'
+import { Loading } from '../shared/Loading'
 import { formatShortDate } from '../shared/format'
 import { CheckIcon } from '../shared/icons'
 import { Screen } from '../shared/Screen'
@@ -35,7 +36,7 @@ export function FinishPage() {
     return (
       <Screen>
         {back}
-        <p className="muted">Завантаження…</p>
+        <Loading />
       </Screen>
     )
   }

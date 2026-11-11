@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { type QueryClient, queryOptions, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo } from 'react'
 
 import { type Schemas, api, unwrap } from '../api/client'
@@ -59,9 +59,9 @@ export function useMyWorkouts() {
   return { ...query, data }
 }
 
-export function useMyWorkout(id: string) {
+function myWorkoutQuery(id: string) {
   const cacheKey = `cache:workout:${id}`
-  const query = useQuery({
+  return queryOptions({
     queryKey: [...MY_WORKOUTS_KEY, id],
     queryFn: async () => {
       const workout = unwrap(await api.GET('/workouts/{id}', { params: { path: { id } } }))
@@ -71,6 +71,15 @@ export function useMyWorkout(id: string) {
     initialData: () => cached<ClientWorkout>(cacheKey),
     initialDataUpdatedAt: 0,
   })
+}
+
+/** Starts loading a workout as the finger lands on its link, before the tap is even over. */
+export function prefetchMyWorkout(queryClient: QueryClient, id: string) {
+  void queryClient.prefetchQuery(myWorkoutQuery(id))
+}
+
+export function useMyWorkout(id: string) {
+  const query = useQuery(myWorkoutQuery(id))
   const outbox = useOutbox()
   const data = useMemo(
     () => (query.data ? withQueued(query.data, outbox) : undefined),

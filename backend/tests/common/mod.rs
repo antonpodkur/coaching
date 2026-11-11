@@ -9,6 +9,7 @@ use axum::{
 use chrono::Utc;
 use coaching_backend::{
     auth::{Role, jwt::BROWSER_TOKEN_TTL},
+    background::Background,
     config::Config,
     state::AppState,
     telegram::{OutgoingMessage, Sent, TelegramClient},
@@ -46,8 +47,10 @@ pub fn test_config() -> Config {
 }
 
 /// App state whose Telegram client records messages instead of sending them.
+/// Messages go out before a request answers, so a test can check them at once.
 pub fn test_state(db: PgPool) -> AppState {
     AppState::new(db, test_config(), TelegramClient::recording())
+        .with_background(Background::Inline)
 }
 
 pub fn coach_token(state: &AppState, coach_id: Uuid) -> String {

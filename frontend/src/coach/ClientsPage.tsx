@@ -4,12 +4,13 @@ import { Link } from 'react-router'
 
 import { api, unwrap } from '../api/client'
 import { Avatar } from '../shared/Avatar'
+import { Loading } from '../shared/Loading'
 import { formatDay, formatToday } from '../shared/format'
 import { InstallCard } from '../shared/InstallCard'
 import { PushCard } from '../shared/PushCard'
 import { PersonIcon, PlusIcon, SearchIcon } from '../shared/icons'
 import { InviteCard, type ShownInvite } from './InviteCard'
-import { ARCHIVED_KEY, type Client, payment, planned } from './clients'
+import { ARCHIVED_KEY, type Client, payment, planned, prefetchClientPage } from './clients'
 import { CLIENTS_KEY, isUnauthorized, useCoach } from './context'
 
 /** Search appears once the list no longer fits on a phone screen. */
@@ -97,7 +98,7 @@ export function ClientsPage() {
         </label>
       )}
 
-      {clients.isPending && <p className="muted">Завантаження…</p>}
+      {clients.isPending && <Loading />}
       {clients.isError && !isUnauthorized(clients.error) && (
         <p className="error">Не вдалося завантажити клієнтів.</p>
       )}
@@ -112,7 +113,11 @@ export function ClientsPage() {
       <ul className="client-list">
         {shown.map((client) => (
           <li key={client.id} className="client-row">
-            <Link className="client-link" to={`${base}/clients/${client.id}`}>
+            <Link
+              className="client-link"
+              to={`${base}/clients/${client.id}`}
+              onPointerDown={() => prefetchClientPage(queryClient, client.id)}
+            >
               <Avatar name={client.name} url={client.avatar_url} />
               <span className="client-text">
                 <span className="client-name">{client.name}</span>
@@ -162,7 +167,7 @@ function Archive() {
       >
         {open ? 'Сховати архів' : 'Архів'}
       </button>
-      {open && archived.isPending && <p className="muted">Завантаження…</p>}
+      {open && archived.isPending && <Loading rows={2} />}
       {open && archived.isError && !isUnauthorized(archived.error) && (
         <p className="error">Не вдалося завантажити архів.</p>
       )}

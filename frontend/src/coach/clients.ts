@@ -1,8 +1,9 @@
-import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 
 import { type Schemas, api, unwrap } from '../api/client'
 import { daysBetween, formatAge, formatDate, formatShortDate, localDate } from '../shared/format'
-import { CLIENTS_KEY, isUnauthorized, useCoach } from './context'
+import { CLIENTS_KEY, WORKOUTS_KEY, isUnauthorized, useCoach } from './context'
+import { resultsQuery } from './results'
 
 export type Client = Schemas['CoachClient']
 
@@ -60,6 +61,42 @@ export function clientQuery(id: string) {
     queryKey: [...CLIENTS_KEY, id],
     queryFn: async () =>
       unwrap(await api.GET('/coach/clients/{id}', { params: { path: { id } } })),
+  })
+}
+
+/**
+ * One client, starting from their row in the list when the page has none of
+ * its own yet: the page opens with their name and status already in place.
+ */
+export function listedClientQuery(queryClient: QueryClient, id: string) {
+  return queryOptions({
+    ...clientQuery(id),
+    initialData: () =>
+      queryClient.getQueryData<Client[]>(CLIENTS_KEY)?.find((client) => client.id === id),
+    initialDataUpdatedAt: () => queryClient.getQueryState(CLIENTS_KEY)?.dataUpdatedAt,
+  })
+}
+
+/** One client's workouts, newest first. */
+export function clientWorkoutsQuery(id: string) {
+  return queryOptions({
+    queryKey: [...WORKOUTS_KEY, 'client', id],
+    queryFn: async () =>
+      unwrap(await api.GET('/coach/clients/{id}/workouts', { params: { path: { id } } })),
+  })
+}
+
+/**
+ * Starts loading a client's page as the finger lands on their row, before the
+ * tap is even over, and the newest report as soon as the workouts say which.
+ */
+export function prefetchClientPage(queryClient: QueryClient, id: string) {
+  void queryClient.prefetchQuery(weightQuery(id))
+  void queryClient.prefetchQuery(nutritionQuery(id))
+  void queryClient.prefetchQuery(clientWorkoutsQuery(id)).then(() => {
+    const workouts = queryClient.getQueryData(clientWorkoutsQuery(id).queryKey)
+    const reported = workouts?.find((workout) => workout.report)
+    if (reported) void queryClient.prefetchQuery(resultsQuery(reported.id))
   })
 }
 

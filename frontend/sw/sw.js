@@ -3,8 +3,8 @@
 
 /**
  * The service worker keeps this version's own files on the phone, so the app
- * opens with no signal. The build (sw/plugin.ts) fills in `BUILD`. The API,
- * videos and photos live at other addresses and always go to the network;
+ * opens with no signal. The build (sw/plugin.ts) fills in `BUILD`. The API
+ * (`/api`, or another address), videos and photos always go to the network;
  * workouts and logged sets are kept by the app itself. The landing page (`/`,
  * `/en`) is not the app and always comes from the network.
  *

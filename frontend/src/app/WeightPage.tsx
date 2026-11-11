@@ -3,6 +3,7 @@ import { useState } from 'react'
 
 import { ApiError, api, unwrap } from '../api/client'
 import { BackLink } from '../shared/BackLink'
+import { Loading } from '../shared/Loading'
 import { Screen } from '../shared/Screen'
 import { WeightHistory } from '../shared/WeightHistory'
 import { confirmAction } from '../shared/dialogs'
@@ -107,8 +108,8 @@ export function WeightPage() {
         </button>
       </form>
 
-      {weight.isPending && <p className="muted">Завантаження…</p>}
-      {weight.isError && <p className="error">Не вдалося завантажити записи.</p>}
+      {weight.isPending && <Loading rows={2} />}
+      {weight.isError && !weight.data && <p className="error">Не вдалося завантажити записи.</p>}
       {weight.data?.length === 0 && (
         <p className="muted">Ще немає записів. Додай перший — а згодом тут з’явиться графік.</p>
       )}

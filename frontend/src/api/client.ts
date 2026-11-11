@@ -7,17 +7,60 @@ import type { components, paths } from './schema'
 export type Schemas = components['schemas']
 
 let sessionToken: string | null = null
+/** Set while a sign-in is bringing the token that calls should carry. */
+let tokenComing: { arrived: Promise<void>; arrive: () => void } | null = null
 
 /** Sets the bearer token sent with every request; `null` signs out. */
 export function setSessionToken(token: string | null) {
   sessionToken = token
 }
 
+/**
+ * Holds every call but the sign-in's own until `releaseRequests`, e.g. while
+ * the Mini App opens on a remembered session whose token has run out: the
+ * screens show what the phone kept, and their calls go once the new token is in.
+ */
+export function holdRequests() {
+  if (tokenComing) return
+  let arrive = () => undefined as void
+  const arrived = new Promise<void>((resolve) => {
+    arrive = resolve
+  })
+  tokenComing = { arrived, arrive }
+}
+
+/** Lets held calls go, with whatever token there is by now. */
+export function releaseRequests() {
+  tokenComing?.arrive()
+  tokenComing = null
+}
+
 const auth: Middleware = {
-  onRequest({ request }) {
+  async onRequest({ request, schemaPath }) {
+    if (tokenComing && !schemaPath.startsWith('/auth/')) await tokenComing.arrived
     if (sessionToken) request.headers.set('Authorization', `Bearer ${sessionToken}`)
     return request
   },
+}
+
+/**
+ * A call with no answer by then has failed. On a gym's weak signal a request
+ * can otherwise hang for minutes, and the app keeps waiting instead of falling
+ * back: on the session it remembers, or on sets queued on the phone.
+ */
+const TIMEOUT_MS = 15_000
+/** Photos go up over that same signal, so they get longer. */
+const UPLOAD_TIMEOUT_MS = 90_000
+
+function fetchWithTimeout(request: Request): Promise<Response> {
+  // Phones too old to know it wait as before.
+  if (typeof AbortSignal.timeout !== 'function') return fetch(request)
+  const upload = request.headers.get('Content-Type')?.startsWith('image/') === true
+  const timeout = AbortSignal.timeout(upload ? UPLOAD_TIMEOUT_MS : TIMEOUT_MS)
+  // Covers reading the answer too, not just waiting for it to start.
+  const signal =
+    typeof AbortSignal.any === 'function' ? AbortSignal.any([request.signal, timeout]) : timeout
+  return fetch(request, { signal })
 }
 
 export const api = createClient<paths>({
@@ -25,7 +68,7 @@ export const api = createClient<paths>({
   // The landing page's demo answers in the browser, never from the server.
   fetch: isDemo()
     ? (request) => import('../demo/transport').then((demo) => demo.demoFetch(request))
-    : undefined,
+    : fetchWithTimeout,
 })
 api.use(auth)
 

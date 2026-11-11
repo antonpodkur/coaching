@@ -39,6 +39,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (session: AppSession) => vo
     refetchOnWindowFocus: true,
     retry: false,
     gcTime: 0,
+    meta: { keep: false },
   })
 
   const status = result.data?.status

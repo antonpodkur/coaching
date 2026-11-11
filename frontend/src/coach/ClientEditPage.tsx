@@ -4,6 +4,7 @@ import { useNavigate, useParams } from 'react-router'
 
 import { ApiError } from '../api/client'
 import { BackLink } from '../shared/BackLink'
+import { Loading } from '../shared/Loading'
 import { goBackTo } from '../shared/history'
 import { addMonths, localDate } from '../shared/format'
 import { type Client, clientQuery, useUpdateClient } from './clients'
@@ -20,20 +21,17 @@ export function ClientEditPage() {
   }, [client.error, onUnauthorized])
 
   const back = <BackLink to={`${base}/clients/${id}`} label={client.data?.name ?? 'Клієнт'} />
-  if (client.isPending) {
+  // A failed refresh leaves what is on screen, unless the client is gone.
+  const missing = client.error instanceof ApiError && client.error.status === 404
+  if (!client.data || missing) {
     return (
       <section className="page">
         {back}
-        <p className="muted">Завантаження…</p>
-      </section>
-    )
-  }
-  if (client.isError) {
-    const missing = client.error instanceof ApiError && client.error.status === 404
-    return (
-      <section className="page">
-        {back}
-        <p className="error">{missing ? 'Такого клієнта немає.' : 'Не вдалося завантажити.'}</p>
+        {client.isError ? (
+          <p className="error">{missing ? 'Такого клієнта немає.' : 'Не вдалося завантажити.'}</p>
+        ) : (
+          <Loading />
+        )}
       </section>
     )
   }
@@ -41,8 +39,10 @@ export function ClientEditPage() {
     <section className="page">
       {back}
       <h1>Дані клієнта</h1>
-      {/* Remount when another client opens, so the form starts from them. */}
-      <ClientForm key={client.data.id} client={client.data} />
+      {/* Remount when another client opens, so the form starts from them, and
+          once the server's copy is in, so it never saves over newer data from
+          an older copy kept on the phone. */}
+      <ClientForm key={`${client.data.id}:${client.isFetchedAfterMount}`} client={client.data} />
       {client.data.archived ? (
         <ArchivedNotice client={client.data} />
       ) : (

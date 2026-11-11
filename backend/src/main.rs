@@ -19,6 +19,9 @@ async fn main() -> anyhow::Result<()> {
     let config = Config::from_env()?;
     let db = PgPoolOptions::new()
         .max_connections(10)
+        // Kept open through quiet hours, so the first request after them
+        // doesn't wait for a new connection to the database.
+        .min_connections(2)
         .connect(&config.database_url)
         .await
         .context("connecting to Postgres")?;

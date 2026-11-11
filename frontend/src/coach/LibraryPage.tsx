@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 
 import { api, unwrap } from '../api/client'
+import { Loading } from '../shared/Loading'
 import { CameraIcon, PlusIcon, SearchIcon } from '../shared/icons'
 import { GroupChip } from './GroupPicker'
 import { UploadCard } from './UploadCard'
@@ -90,7 +91,7 @@ export function LibraryPage() {
         </div>
       )}
 
-      {exercises.isPending && <p className="muted">Завантаження…</p>}
+      {exercises.isPending && <Loading />}
       {exercises.isError && !isUnauthorized(exercises.error) && (
         <p className="error">Не вдалося завантажити бібліотеку.</p>
       )}
