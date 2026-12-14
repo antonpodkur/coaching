@@ -80,7 +80,7 @@ function fetchWithTimeout(request: Request): Promise<Response> {
 }
 
 export const api = createClient<paths>({
-  baseUrl: import.meta.env.VITE_API_URL,
+  baseUrl: import.meta.env.VITE_API_URL.trim(),
   // The landing page's demo answers in the browser, never from the server.
   fetch: isDemo()
     ? (request) => import('../demo/transport').then((demo) => demo.demoFetch(request))
