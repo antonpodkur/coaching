@@ -1,5 +1,5 @@
 import type Hls from 'hls.js'
-import { useEffect, useRef } from 'react'
+import { type RefObject, useEffect, useRef } from 'react'
 
 const HLS_TYPE = 'application/vnd.apple.mpegurl'
 
@@ -15,24 +15,43 @@ export function VideoPlayer({
   poster,
   label,
   autoPlay = false,
+  startAtSec,
+  crossOrigin,
+  videoRef,
 }: {
   src: string
   poster?: string
   label: string
   autoPlay?: boolean
+  /** Seek to this time (seconds) once metadata is ready. */
+  startAtSec?: number
+  crossOrigin?: 'anonymous'
+  videoRef?: RefObject<HTMLVideoElement | null>
 }) {
-  const ref = useRef<HTMLVideoElement>(null)
+  const internalRef = useRef<HTMLVideoElement>(null)
+  const ref = videoRef ?? internalRef
 
   useEffect(() => {
     const video = ref.current
     if (!video) return
+    const seek = () => {
+      if (startAtSec != null && startAtSec > 0) {
+        try {
+          video.currentTime = startAtSec
+        } catch {
+          // Ignore seek errors on unseekable streams.
+        }
+      }
+    }
     const start = () => {
+      seek()
       if (autoPlay) video.play().catch(() => undefined)
     }
     if (video.canPlayType(HLS_TYPE)) {
       video.src = src
+      video.addEventListener('loadedmetadata', seek, { once: true })
       start()
-      return
+      return () => video.removeEventListener('loadedmetadata', seek)
     }
     let player: Hls | undefined
     let cancelled = false
@@ -40,6 +59,7 @@ export function VideoPlayer({
       if (cancelled) return
       if (!HlsPlayer.isSupported()) {
         video.src = src
+        video.addEventListener('loadedmetadata', seek, { once: true })
         start()
         return
       }
@@ -52,7 +72,7 @@ export function VideoPlayer({
       cancelled = true
       player?.destroy()
     }
-  }, [src, autoPlay])
+  }, [src, autoPlay, startAtSec, ref])
 
   return (
     <video
@@ -62,6 +82,7 @@ export function VideoPlayer({
       playsInline
       preload="metadata"
       poster={poster}
+      crossOrigin={crossOrigin}
       aria-label={label}
     />
   )

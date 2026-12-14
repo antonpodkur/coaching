@@ -10,6 +10,7 @@ use crate::{
     bot,
     error::{AppError, AppResult, ErrorBody},
     photos::PhotoFile,
+    presence::SpotterPulse,
     state::AppState,
     timezone,
 };
@@ -141,6 +142,27 @@ pub async fn set_timezone(
     .execute(&state.db)
     .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Pops any silent presence pulse sent by the coach during this workout.
+#[utoipa::path(
+    get,
+    operation_id = "take_pulse",
+    path = "/me/pulse",
+    tag = "client",
+    security(("bearer" = [])),
+    responses(
+        (status = 200, body = Option<SpotterPulse>),
+        (status = 401, body = ErrorBody),
+    )
+)]
+pub async fn take_pulse(
+    State(state): State<AppState>,
+    CurrentClient(client_id): CurrentClient,
+) -> AppResult<Json<Option<SpotterPulse>>> {
+    Ok(Json(
+        state.presence.take_pulse(client_id, chrono::Utc::now()),
+    ))
 }
 
 impl SetTimezone {

@@ -18,6 +18,7 @@ use crate::{
     auth::CurrentClient,
     error::{AppError, AppResult, ErrorBody},
     exercise_photos::{self, ExercisePhoto},
+    form_reviews::{self, FormVideoReview},
     form_videos::{self, FormVideo, Viewer},
     history::{self, PastSet},
     notify,
@@ -74,6 +75,8 @@ pub struct ClientExercise {
     pub last_time: Vec<PastSet>,
     /// Videos the client sent Dasha of how they did it, oldest first.
     pub videos: Vec<FormVideo>,
+    /// Latest coach freeze-frame review from an earlier workout for this exercise.
+    pub last_review: Option<FormVideoReview>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -276,8 +279,10 @@ pub async fn get(
         history::last_time(&state.db, client_id, id, Some(workout.date), &exercise_ids).await?;
     let mut videos = form_videos::for_workout(&state, id, Viewer::Client).await?;
     let photos = exercise_photos::for_exercises(&state, &exercise_ids).await?;
+    let last_reviews =
+        form_reviews::latest_for_exercises(&state, client_id, id, &exercise_ids).await?;
 
-    let exercises = rows
+    let exercises: Vec<ClientExercise> = rows
         .into_iter()
         .map(|row| ClientExercise {
             video: row
@@ -294,6 +299,7 @@ pub async fn get(
             sets: sets_by_row.remove(&row.id).unwrap_or_default(),
             last_time: last_time.remove(&row.exercise_id).unwrap_or_default(),
             videos: videos.remove(&row.id).unwrap_or_default(),
+            last_review: last_reviews.get(&row.exercise_id).cloned(),
             id: row.id,
             name: row.name,
             measure: row.measure,
@@ -311,6 +317,22 @@ pub async fn get(
         }),
         _ => None,
     };
+    if workout.status == WorkoutStatus::Published {
+        let total_sets: i64 = exercises.iter().map(|ex| ex.sets.len() as i64).sum();
+        let done_sets: i64 = exercises
+            .iter()
+            .flat_map(|ex| ex.sets.iter())
+            .filter(|set| set.completed)
+            .count() as i64;
+        state.presence.record_activity(
+            client_id,
+            workout.id,
+            workout.title.clone(),
+            done_sets,
+            total_sets,
+            Utc::now(),
+        );
+    }
     Ok(Json(ClientWorkout {
         id: workout.id,
         title: workout.title,
@@ -355,19 +377,18 @@ pub async fn log_set(
         return Err(AppError::BadRequest("invalid_result"));
     }
 
-    let owned = sqlx::query_scalar!(
-        "SELECT s.id FROM workout_sets s
-         JOIN workout_exercises we ON we.id = s.workout_exercise_id
-         JOIN workouts w ON w.id = we.workout_id
-         WHERE s.id = $1 AND w.client_id = $2 AND w.status IN ('published', 'done')",
+    let owned = sqlx::query!(
+        r#"SELECT w.id AS workout_id, w.title, w.status AS "status: WorkoutStatus"
+           FROM workout_sets s
+           JOIN workout_exercises we ON we.id = s.workout_exercise_id
+           JOIN workouts w ON w.id = we.workout_id
+           WHERE s.id = $1 AND w.client_id = $2 AND w.status IN ('published', 'done')"#,
         set_id,
         client_id,
     )
     .fetch_optional(&state.db)
-    .await?;
-    if owned.is_none() {
-        return Err(AppError::NotFound);
-    }
+    .await?
+    .ok_or(AppError::NotFound)?;
 
     // The phone's clock may be off; a completion time is never in the future.
     sqlx::query!(
@@ -388,6 +409,26 @@ pub async fn log_set(
     )
     .execute(&state.db)
     .await?;
+
+    if owned.status == WorkoutStatus::Published {
+        let counts = sqlx::query!(
+            r#"SELECT count(*) AS "total!", count(s.completed_at) AS "done!"
+               FROM workout_sets s
+               JOIN workout_exercises we ON we.id = s.workout_exercise_id
+               WHERE we.workout_id = $1"#,
+            owned.workout_id,
+        )
+        .fetch_one(&state.db)
+        .await?;
+        state.presence.record_activity(
+            client_id,
+            owned.workout_id,
+            owned.title,
+            counts.done,
+            counts.total,
+            Utc::now(),
+        );
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -450,6 +491,7 @@ pub async fn finish(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
+    state.presence.clear_activity(client_id, id);
 
     // The report is saved either way; a failed message is retried by finishing again.
     if let Err(err) = notify::workout_finished(&state, id).await {

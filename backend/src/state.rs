@@ -3,8 +3,8 @@ use std::sync::Arc;
 use sqlx::PgPool;
 
 use crate::{
-    auth::jwt::JwtKeys, background::Background, config::Config, push::PushClient,
-    storage::StorageClient, telegram::TelegramClient, video::StreamClient,
+    auth::jwt::JwtKeys, background::Background, config::Config, presence::Presence,
+    push::PushClient, storage::StorageClient, telegram::TelegramClient, video::StreamClient,
 };
 
 #[derive(Clone)]
@@ -23,6 +23,8 @@ pub struct AppState {
     pub push: Option<PushClient>,
     /// Where work that a reply doesn't wait for runs.
     pub background: Background,
+    /// Ephemeral live workout presence and coach pulses.
+    pub presence: Presence,
 }
 
 impl AppState {
@@ -38,6 +40,7 @@ impl AppState {
             storage: None,
             push: None,
             background: Background::default(),
+            presence: Presence::default(),
         }
     }
 

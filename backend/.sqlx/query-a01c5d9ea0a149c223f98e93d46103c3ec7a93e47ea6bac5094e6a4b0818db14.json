@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM form_video_reviews WHERE id = $1 AND coach_id = $2\n         RETURNING frame_path, audio_path",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "frame_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "form_video_reviews",
+            "name": "frame_path"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "audio_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "form_video_reviews",
+            "name": "audio_path"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "a01c5d9ea0a149c223f98e93d46103c3ec7a93e47ea6bac5094e6a4b0818db14"
+}

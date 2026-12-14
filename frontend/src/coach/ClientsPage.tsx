@@ -6,9 +6,10 @@ import { api, unwrap } from '../api/client'
 import { Avatar } from '../shared/Avatar'
 import { Loading } from '../shared/Loading'
 import { formatDay, formatToday } from '../shared/format'
+import { tapFeedback } from '../shared/haptics'
 import { InstallCard } from '../shared/InstallCard'
 import { PushCard } from '../shared/PushCard'
-import { PersonIcon, PlusIcon, SearchIcon } from '../shared/icons'
+import { BoltIcon, CheckIcon, PersonIcon, PlusIcon, SearchIcon } from '../shared/icons'
 import { InviteCard, type ShownInvite } from './InviteCard'
 import { ARCHIVED_KEY, type Client, payment, planned, prefetchClientPage } from './clients'
 import { CLIENTS_KEY, isUnauthorized, useCoach } from './context'
@@ -26,10 +27,30 @@ export function ClientsPage() {
   const clients = useQuery({
     queryKey: CLIENTS_KEY,
     queryFn: async () => unwrap(await api.GET('/coach/clients')),
+    refetchInterval: 20_000,
   })
   useEffect(() => {
     if (isUnauthorized(clients.error)) onUnauthorized()
   }, [clients.error, onUnauthorized])
+
+  const pulse = useMutation({
+    mutationFn: async (clientId: string) =>
+      unwrap(await api.POST('/coach/clients/{id}/pulse', { params: { path: { id: clientId } } })),
+    onMutate: (clientId) => {
+      tapFeedback('light')
+      queryClient.setQueryData<Client[]>(CLIENTS_KEY, (current) =>
+        current?.map((item) =>
+          item.id === clientId && item.active_workout
+            ? { ...item, active_workout: { ...item.active_workout, pulsed: true } }
+            : item,
+        ),
+      )
+    },
+    onError: (err) => {
+      if (isUnauthorized(err)) onUnauthorized()
+      void queryClient.invalidateQueries({ queryKey: CLIENTS_KEY })
+    },
+  })
 
   const reinvite = useMutation({
     mutationFn: async (client: Client) => {
@@ -48,9 +69,10 @@ export function ClientsPage() {
     },
   })
 
-  // Clients with a report or a video Dasha has not opened come first.
-  const fresh = (client: Client) => client.unseen_reports > 0 || client.new_videos > 0
-  const all = [...(clients.data ?? [])].sort((a, b) => Number(fresh(b)) - Number(fresh(a)))
+  // Clients with a report or a video Dasha has not opened come first, then live workouts.
+  const rank = (client: Client) =>
+    client.unseen_reports > 0 || client.new_videos > 0 ? 2 : client.active_workout ? 1 : 0
+  const all = [...(clients.data ?? [])].sort((a, b) => rank(b) - rank(a))
   const needle = query.trim().toLocaleLowerCase('uk')
   const shown = needle
     ? all.filter((client) => client.name.toLocaleLowerCase('uk').includes(needle))
@@ -111,31 +133,47 @@ export function ClientsPage() {
       {needle && shown.length === 0 && <p className="muted">Нікого не знайдено.</p>}
 
       <ul className="client-list">
-        {shown.map((client) => (
-          <li key={client.id} className="client-row">
-            <Link
-              className="client-link"
-              to={`${base}/clients/${client.id}`}
-              onPointerDown={() => prefetchClientPage(queryClient, client.id)}
-            >
-              <Avatar name={client.name} url={client.avatar_url} />
-              <span className="client-text">
-                <span className="client-name">{client.name}</span>
-                <ClientStatus client={client} />
-              </span>
-            </Link>
-            {!client.joined && (
-              <button
-                type="button"
-                className="button small"
-                disabled={reinvite.isPending}
-                onClick={() => reinvite.mutate(client)}
+        {shown.map((client) => {
+          const active = client.active_workout
+          return (
+            <li key={client.id} className={active ? 'client-row live' : 'client-row'}>
+              <Link
+                className="client-link"
+                to={`${base}/clients/${client.id}`}
+                onPointerDown={() => prefetchClientPage(queryClient, client.id)}
               >
-                Нове посилання
-              </button>
-            )}
-          </li>
-        ))}
+                <span className={active ? 'avatar-live' : undefined}>
+                  <Avatar name={client.name} url={client.avatar_url} />
+                </span>
+                <span className="client-text">
+                  <span className="client-name">{client.name}</span>
+                  <ClientStatus client={client} />
+                </span>
+              </Link>
+              {active && (
+                <button
+                  type="button"
+                  className={active.pulsed ? 'pulse-button sent' : 'pulse-button'}
+                  aria-label="Підтримати"
+                  disabled={active.pulsed || pulse.isPending}
+                  onClick={() => pulse.mutate(client.id)}
+                >
+                  {active.pulsed ? <CheckIcon size={16} /> : <BoltIcon size={16} />}
+                </button>
+              )}
+              {!client.joined && (
+                <button
+                  type="button"
+                  className="button small"
+                  disabled={reinvite.isPending}
+                  onClick={() => reinvite.mutate(client)}
+                >
+                  Нове посилання
+                </button>
+              )}
+            </li>
+          )
+        })}
       </ul>
 
       {clients.isSuccess && !needle && <Archive />}
@@ -192,6 +230,14 @@ function Archive() {
 }
 
 function ClientStatus({ client }: { client: Client }) {
+  if (client.active_workout) {
+    const { title, done_sets, total_sets } = client.active_workout
+    return (
+      <span className="client-status live">
+        {title || 'Тренування'} · {done_sets}/{total_sets}
+      </span>
+    )
+  }
   if (client.unseen_reports > 0) {
     return (
       <span className="client-status warn">

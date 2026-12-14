@@ -13,6 +13,7 @@ use crate::{
     avatars,
     error::{AppError, AppResult, ErrorBody},
     invites,
+    presence::ActiveWorkout,
     questionnaire::Sex,
     state::AppState,
     telegram::{Button, ShareableMessage},
@@ -50,6 +51,28 @@ pub struct CoachClient {
     pub next_workout_on: Option<NaiveDate>,
     /// Workouts Dasha started and has not published.
     pub drafts: i64,
+    /// Present when the client has interacted with a published workout recently.
+    pub active_workout: Option<ActiveWorkout>,
+}
+
+struct ClientRow {
+    id: Uuid,
+    name: String,
+    joined: bool,
+    invite_expires_at: Option<DateTime<Utc>>,
+    paid_until: Option<NaiveDate>,
+    created_at: DateTime<Utc>,
+    unseen_reports: i64,
+    new_videos: i64,
+    archived: bool,
+    birth_year: Option<i32>,
+    sex: Option<Sex>,
+    height_cm: Option<i32>,
+    gym_photos: i64,
+    gym_videos: i64,
+    avatar_url: Option<String>,
+    next_workout_on: Option<NaiveDate>,
+    drafts: i64,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -122,7 +145,7 @@ pub async fn list(
     Query(filter): Query<ClientFilter>,
 ) -> AppResult<Json<Vec<CoachClient>>> {
     let clients = sqlx::query_as!(
-        CoachClient,
+        ClientRow,
         r#"SELECT c.id, c.name, c.telegram_id IS NOT NULL AS "joined!", c.invite_expires_at,
                   c.paid_until, c.created_at,
                   (SELECT count(*) FROM workout_reports r JOIN workouts w ON w.id = r.workout_id
@@ -155,18 +178,43 @@ pub async fn list(
     )
     .fetch_all(&state.db)
     .await?;
+    let now = Utc::now();
     Ok(Json(
         clients
             .into_iter()
-            .map(|client| signed(&state, client))
+            .map(|row| hydrate(&state, row, now))
             .collect(),
     ))
 }
 
-/// Turns the avatar's storage path into a signed link.
-fn signed(state: &AppState, mut client: CoachClient) -> CoachClient {
-    client.avatar_url = avatars::signed_url(state, client.id, client.avatar_url.as_deref());
-    client
+/// Turns a database row into the API shape: signs the avatar and attaches live presence.
+fn hydrate(state: &AppState, row: ClientRow, now: DateTime<Utc>) -> CoachClient {
+    let avatar_url = avatars::signed_url(state, row.id, row.avatar_url.as_deref());
+    let active_workout = if row.archived {
+        None
+    } else {
+        state.presence.active_for(row.id, now)
+    };
+    CoachClient {
+        id: row.id,
+        name: row.name,
+        joined: row.joined,
+        invite_expires_at: row.invite_expires_at,
+        paid_until: row.paid_until,
+        created_at: row.created_at,
+        unseen_reports: row.unseen_reports,
+        new_videos: row.new_videos,
+        archived: row.archived,
+        birth_year: row.birth_year,
+        sex: row.sex,
+        height_cm: row.height_cm,
+        gym_photos: row.gym_photos,
+        gym_videos: row.gym_videos,
+        avatar_url,
+        next_workout_on: row.next_workout_on,
+        drafts: row.drafts,
+        active_workout,
+    }
 }
 
 /// Adds a client and returns their first invite link.
@@ -366,9 +414,42 @@ pub async fn update(
     Ok(Json(fetch_client(&state, coach_id, client_id).await?))
 }
 
+/// Sends a silent presence pulse to an active client. Rate-limited per client.
+#[utoipa::path(
+    post,
+    operation_id = "send_pulse",
+    path = "/coach/clients/{id}/pulse",
+    tag = "coach",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "Client id")),
+    responses(
+        (status = 204),
+        (status = 401, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+    )
+)]
+pub async fn send_pulse(
+    State(state): State<AppState>,
+    CurrentCoach(coach_id): CurrentCoach,
+    Path(client_id): Path<Uuid>,
+) -> AppResult<StatusCode> {
+    let exists = sqlx::query_scalar!(
+        "SELECT id FROM clients WHERE id = $1 AND coach_id = $2 AND archived_at IS NULL",
+        client_id,
+        coach_id,
+    )
+    .fetch_optional(&state.db)
+    .await?;
+    if exists.is_none() {
+        return Err(AppError::NotFound);
+    }
+    state.presence.send_pulse(client_id, Utc::now());
+    Ok(StatusCode::NO_CONTENT)
+}
+
 async fn fetch_client(state: &AppState, coach_id: Uuid, client_id: Uuid) -> AppResult<CoachClient> {
     sqlx::query_as!(
-        CoachClient,
+        ClientRow,
         r#"SELECT c.id, c.name, c.telegram_id IS NOT NULL AS "joined!", c.invite_expires_at,
                   c.paid_until, c.created_at,
                   (SELECT count(*) FROM workout_reports r JOIN workouts w ON w.id = r.workout_id
@@ -400,6 +481,6 @@ async fn fetch_client(state: &AppState, coach_id: Uuid, client_id: Uuid) -> AppR
     )
     .fetch_optional(&state.db)
     .await?
-    .map(|client| signed(state, client))
+    .map(|row| hydrate(state, row, Utc::now()))
     .ok_or(AppError::NotFound)
 }

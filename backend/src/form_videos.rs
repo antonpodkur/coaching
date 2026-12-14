@@ -17,6 +17,7 @@ use uuid::Uuid;
 use crate::{
     cdn_token,
     error::{AppError, AppResult},
+    form_reviews::{self, FormVideoReview},
     notify::{self, Kind},
     state::AppState,
     video::{Encoding, StreamClient, UploadGrant},
@@ -53,6 +54,8 @@ pub struct FormVideo {
     pub created_at: DateTime<Utc>,
     /// Dasha has opened the report since it was ready.
     pub seen: bool,
+    /// Freeze-frame coach reviews attached to this video, newest first.
+    pub reviews: Vec<FormVideoReview>,
 }
 
 pub fn stream(state: &AppState) -> AppResult<&StreamClient> {
@@ -137,6 +140,17 @@ pub async fn finish(state: &AppState, client_id: Uuid, id: Uuid) -> AppResult<()
 
 /// A client deletes one of their videos, on Bunny too.
 pub async fn delete(state: &AppState, client_id: Uuid, id: Uuid) -> AppResult<()> {
+    let owned = sqlx::query_scalar!(
+        "SELECT id FROM form_videos WHERE id = $1 AND client_id = $2",
+        id,
+        client_id,
+    )
+    .fetch_optional(&state.db)
+    .await?;
+    if owned.is_none() {
+        return Err(AppError::NotFound);
+    }
+    form_reviews::cleanup_for_video(state, id).await;
     let video_uid = sqlx::query_scalar!(
         "DELETE FROM form_videos WHERE id = $1 AND client_id = $2 RETURNING video_uid",
         id,
@@ -265,6 +279,9 @@ pub async fn for_workout(
     .fetch_all(&state.db)
     .await?;
 
+    let video_ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
+    let mut reviews_by_video = form_reviews::for_videos(state, &video_ids).await?;
+
     let expires = cdn_token::link_expiry(Utc::now());
     let mut by_exercise: HashMap<Uuid, Vec<FormVideo>> = HashMap::new();
     for row in rows {
@@ -289,6 +306,7 @@ pub async fn for_workout(
                 length_secs: row.length_secs,
                 created_at: row.created_at,
                 seen: row.seen,
+                reviews: reviews_by_video.remove(&row.id).unwrap_or_default(),
             });
     }
     Ok(by_exercise)

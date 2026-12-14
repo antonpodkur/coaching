@@ -53,6 +53,7 @@ use crate::state::AppState;
         client::allow_bot,
         client::set_avatar,
         client::remove_avatar,
+        client::take_pulse,
         workouts::list,
         workouts::get,
         workouts::log_set,
@@ -60,6 +61,10 @@ use crate::state::AppState;
         form_videos::start,
         form_videos::finish,
         form_videos::delete,
+        form_videos::create_review,
+        form_videos::upload_review_frame,
+        form_videos::upload_review_audio,
+        form_videos::delete_review,
         questionnaire::get_mine,
         questionnaire::save_answers,
         questionnaire::add_photo,
@@ -79,6 +84,7 @@ use crate::state::AppState;
         coach::clients::get,
         coach::clients::update,
         coach::clients::reinvite,
+        coach::clients::send_pulse,
         coach::me::set_timezone,
         coach::me::set_avatar,
         coach::me::remove_avatar,
@@ -164,6 +170,7 @@ pub fn router(state: AppState) -> Router {
         .route("/me", get(client::me))
         .route("/me/timezone", put(client::set_timezone))
         .route("/me/bot-allowed", post(client::allow_bot))
+        .route("/me/pulse", get(client::take_pulse))
         .route(
             "/me/avatar",
             put(client::set_avatar)
@@ -203,6 +210,28 @@ pub fn router(state: AppState) -> Router {
             get(coach::clients::get).patch(coach::clients::update),
         )
         .route("/coach/clients/{id}/invite", post(coach::clients::reinvite))
+        .route(
+            "/coach/clients/{id}/pulse",
+            post(coach::clients::send_pulse),
+        )
+        .route(
+            "/coach/form-videos/{id}/reviews",
+            post(form_videos::create_review),
+        )
+        .route(
+            "/coach/form-video-reviews/{id}",
+            delete(form_videos::delete_review),
+        )
+        .route(
+            "/coach/form-video-reviews/{id}/frame",
+            put(form_videos::upload_review_frame)
+                .layer(DefaultBodyLimit::max(crate::photos::MAX_BYTES)),
+        )
+        .route(
+            "/coach/form-video-reviews/{id}/audio",
+            put(form_videos::upload_review_audio)
+                .layer(DefaultBodyLimit::max(crate::form_reviews::MAX_AUDIO_BYTES)),
+        )
         .route(
             "/coach/clients/{id}/questionnaire",
             get(questionnaire::get_for_coach),

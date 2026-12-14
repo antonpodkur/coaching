@@ -241,3 +241,18 @@ export function AlertIcon({ size = 18 }: { size?: number }) {
     </Icon>
   )
 }
+
+/** A quick spark for the coach's live support pulse. */
+export function BoltIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <path d="M13.2 2.5L4.8 13.4c-.4.5 0 1.2.6 1.2h5.2l-1.8 6.9c-.2.7.7 1.2 1.2.6l8.4-10.9c.4-.5 0-1.2-.6-1.2h-5.2l1.8-6.9c.2-.7-.7-1.2-1.2-.6z" />
+    </svg>
+  )
+}

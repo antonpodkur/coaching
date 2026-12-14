@@ -4,6 +4,7 @@ import { type ChangeEvent, useState } from 'react'
 import { Link, useParams } from 'react-router'
 
 import { type Schemas, api } from '../api/client'
+import { Avatar } from '../shared/Avatar'
 import { BackLink } from '../shared/BackLink'
 import { FormVideoTile } from '../shared/FormVideoTile'
 import { Loading } from '../shared/Loading'
@@ -13,6 +14,7 @@ import { confirmAction } from '../shared/dialogs'
 import {
   type Measure,
   type TimeUnit,
+  formatClock,
   formatDone,
   formatInUnit,
   formatKg,
@@ -29,6 +31,8 @@ import { useNoSwipeToClose } from './gestures'
 import { logSet } from './outbox'
 import { VideoSendCards } from './VideoSendCards'
 import { CoachNote } from '../shared/CoachNote'
+import { FormReviewSheet } from './FormReviewSheet'
+import { HorizonTimer } from './HorizonTimer'
 import { useCoachCard, useCoachName } from './coachCard'
 import { exerciseTarget, sendVideo, useVideoSends } from './videoSends'
 import { type ClientSet, MY_WORKOUTS_KEY, useMyWorkout } from './workouts'
@@ -43,6 +47,8 @@ export function ExerciseScreen() {
   const { id = '', exerciseId = '' } = useParams()
   const workout = useMyWorkout(id)
   const coach = useCoachCard()
+  const coachName = useCoachName()
+  const [reviewOpen, setReviewOpen] = useState(false)
   const back = <BackLink to={`/app/workouts/${id}`} label="Тренування" />
 
   const exercises = workout.data?.exercises ?? []
@@ -67,6 +73,15 @@ export function ExerciseScreen() {
   // Times are typed in the unit the plan reads best in: `60` for 60 хв.
   const unit = timeUnitFor(...exercise.sets.flatMap((set) => [set.target_reps_min, set.target_reps_max]))
   const done = exercise.sets.filter((set) => set.completed).length
+  const firstOpenIndex = exercise.sets.findIndex((set) => !set.completed)
+  const hasTimer = measure === 'time' && exercise.sets.some((set) => set.target_reps_max > 0)
+  const tableClass = [
+    'set-table',
+    !showKg && 'no-kg',
+    hasTimer && 'timed',
+  ]
+    .filter(Boolean)
+    .join(' ')
 
   return (
     <Screen>
@@ -104,23 +119,58 @@ export function ExerciseScreen() {
         </p>
       )}
 
-      <section className={showKg ? 'set-table' : 'set-table no-kg'} aria-label="Підходи">
+      {exercise.last_review && (
+        <button
+          type="button"
+          className="review-pill"
+          onClick={() => setReviewOpen(true)}
+        >
+          <Avatar name={coachName} url={coach?.avatar_url} />
+          <span className="review-pill-body">
+            <span className="review-pill-title">{coachName} · техніка</span>
+            {exercise.last_review.comment && (
+              <span className="review-pill-text">{exercise.last_review.comment}</span>
+            )}
+          </span>
+          <span className="review-pill-badge">
+            {exercise.last_review.audio_duration_secs != null
+              ? `▶ ${formatClock(exercise.last_review.audio_duration_secs)}`
+              : formatClock(Math.floor(exercise.last_review.timestamp_ms / 1000))}
+          </span>
+        </button>
+      )}
+
+      {reviewOpen && exercise.last_review && (
+        <FormReviewSheet
+          review={exercise.last_review}
+          coachName={coachName}
+          coachAvatarUrl={coach?.avatar_url}
+          onClose={() => setReviewOpen(false)}
+        />
+      )}
+
+      <section className={tableClass} aria-label="Підходи">
         <div className="set-table-head" aria-hidden="true">
           <span>№</span>
           <span>План</span>
           {showKg && <span>{measure === 'weight' ? 'Кг' : '+кг'}</span>}
           <span>{measure === 'time' ? UNIT_HEAD[unit] : 'Повт.'}</span>
+          {hasTimer && <span />}
           <span />
         </div>
         {exercise.sets.map((set, setIndex) => (
           <SetRow
             key={set.id}
             workoutId={id}
+            exerciseName={exercise.name}
+            totalSets={exercise.sets.length}
             set={set}
             number={setIndex + 1}
             measure={measure}
             unit={unit}
             showKg={showKg}
+            hasTimer={hasTimer}
+            primaryStart={setIndex === firstOpenIndex}
           />
         ))}
       </section>
@@ -248,6 +298,8 @@ const UNIT_WORD: Record<TimeUnit, string> = { sec: 'секунди', min: 'хв�
 
 interface SetRowProps {
   workoutId: string
+  exerciseName: string
+  totalSets: number
   set: ClientSet
   number: number
   measure: Measure
@@ -255,9 +307,22 @@ interface SetRowProps {
   unit: TimeUnit
   /** Without it the set has no weight at all. */
   showKg: boolean
+  hasTimer: boolean
+  primaryStart: boolean
 }
 
-function SetRow({ workoutId, set, number, measure, unit, showKg }: SetRowProps) {
+function SetRow({
+  workoutId,
+  exerciseName,
+  totalSets,
+  set,
+  number,
+  measure,
+  unit,
+  showKg,
+  hasTimer,
+  primaryStart,
+}: SetRowProps) {
   const timed = measure === 'time'
   // Untouched sets start from the plan; the top of a range is the aim.
   const startKg = set.completed || set.client_updated_at ? set.actual_kg : set.target_kg
@@ -268,10 +333,12 @@ function SetRow({ workoutId, set, number, measure, unit, showKg }: SetRowProps) 
   )
   // Ticked here and now, not already when the screen opened: the check draws itself.
   const [justTicked, setJustTicked] = useState(false)
+  const [timing, setTiming] = useState(false)
   const readCount = timed ? (text: string) => parseInUnit(text, unit) : readReps
   const kg = readKg(kgText)
   const reps = readCount(repsText)
   const valid = kg !== undefined && reps !== undefined
+  const timerSecs = reps && reps > 0 ? reps : set.target_reps_max
 
   const send = (completed: boolean, nextKg = kg, nextReps = reps) => {
     if (nextKg === undefined || nextReps === undefined) return
@@ -288,6 +355,13 @@ function SetRow({ workoutId, set, number, measure, unit, showKg }: SetRowProps) 
     tapFeedback(set.completed ? 'soft' : 'light')
     setJustTicked(!set.completed)
     send(!set.completed)
+  }
+
+  const finishTimer = (actualSecs: number) => {
+    setTiming(false)
+    setRepsText(formatInUnit(actualSecs, unit))
+    setJustTicked(true)
+    send(true, kg, actualSecs)
   }
 
   // After ✓, corrections are logged straight away.
@@ -324,6 +398,19 @@ function SetRow({ workoutId, set, number, measure, unit, showKg }: SetRowProps) 
         value={repsText}
         onChange={(event) => editReps(event.target.value)}
       />
+      {hasTimer &&
+        (!set.completed && timerSecs > 0 ? (
+          <button
+            type="button"
+            className={primaryStart ? 'set-start primary' : 'set-start'}
+            aria-label={`Старт, підхід ${number}`}
+            onClick={() => setTiming(true)}
+          >
+            {showKg ? '▶' : 'Старт'}
+          </button>
+        ) : (
+          <span />
+        ))}
       <m.button
         type="button"
         className={justTicked && set.completed ? 'set-check ticked' : 'set-check'}
@@ -337,6 +424,16 @@ function SetRow({ workoutId, set, number, measure, unit, showKg }: SetRowProps) 
       >
         <CheckIcon size={18} />
       </m.button>
+      {timing && (
+        <HorizonTimer
+          exerciseName={exerciseName}
+          setNumber={number}
+          totalSets={totalSets}
+          targetSecs={timerSecs}
+          onFinish={finishTimer}
+          onCancel={() => setTiming(false)}
+        />
+      )}
     </div>
   )
 }

@@ -11,6 +11,7 @@ import { FinishPage } from './FinishPage'
 import { HomePage } from './HomePage'
 import { NutritionPage } from './NutritionPage'
 import { QuestionnairePage } from './QuestionnairePage'
+import { SpotterPulse } from './SpotterPulse'
 import { WeightPage } from './WeightPage'
 import { WorkoutPage } from './WorkoutPage'
 import { CoachCardContext } from './coachCard'
@@ -78,6 +79,7 @@ export function ClientApp({
     <CoachCardContext value={coach}>
       <Routes>{routes}</Routes>
       <SwipeUnderlay render={(location) => <Routes location={location}>{routes}</Routes>} />
+      <SpotterPulse />
       <OfflineNote />
     </CoachCardContext>
   )

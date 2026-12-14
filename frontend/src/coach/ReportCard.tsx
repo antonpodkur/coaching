@@ -2,8 +2,11 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useState } from 'react'
 
 import { type Schemas, api, unwrap } from '../api/client'
+import { FormReviewSheet } from '../app/FormReviewSheet'
+import { confirmAction } from '../shared/dialogs'
 import {
   type Measure,
+  formatClock,
   formatCount,
   formatDone,
   formatShortDate,
@@ -12,7 +15,9 @@ import {
   plural,
 } from '../shared/format'
 import { FormVideoTile } from '../shared/FormVideoTile'
-import { CLIENTS_KEY, RESULTS_KEY, WORKOUTS_KEY } from './context'
+import { CloseIcon } from '../shared/icons'
+import { FormReviewEditor } from './FormReviewEditor'
+import { CLIENTS_KEY, RESULTS_KEY, WORKOUTS_KEY, useCoach } from './context'
 
 type Results = Schemas['WorkoutResults']
 type ResultSet = Schemas['ResultSet']
@@ -60,11 +65,30 @@ interface Props {
  */
 export function ReportCard({ results, compact = false, actions }: Props) {
   const queryClient = useQueryClient()
+  const { coach } = useCoach()
   // Keep the "new" label while she reads, even after it is marked seen.
   const [isNew] = useState(results.report?.seen === false)
   // Opening the report also sees the client's new videos.
   const [toMark] = useState(isNew || hasNewVideo(results))
   const [showAll, setShowAll] = useState(!compact)
+  const [reviewing, setReviewing] = useState<{
+    video: Schemas['FormVideo']
+    exerciseName: string
+  } | null>(null)
+  const [previewReview, setPreviewReview] = useState<Schemas['FormVideoReview'] | null>(null)
+
+  const deleteReview = async (reviewId: string) => {
+    const confirmed = await confirmAction({
+      title: 'Видалити розбір?',
+      detail: 'Клієнт його більше не побачить.',
+      action: 'Видалити',
+    })
+    if (!confirmed) return
+    await api
+      .DELETE('/coach/form-video-reviews/{id}', { params: { path: { id: reviewId } } })
+      .catch(() => undefined)
+    void queryClient.invalidateQueries({ queryKey: RESULTS_KEY })
+  }
 
   const markSeen = useMutation({
     mutationFn: async () =>
@@ -163,11 +187,45 @@ export function ReportCard({ results, compact = false, actions }: Props) {
             {exercise.videos.length > 0 && (
               <div className="form-videos">
                 {exercise.videos.map((video, index) => (
-                  <FormVideoTile
-                    key={video.id}
-                    video={video}
-                    label={`Відео ${index + 1}${video.status === 'ready' && !video.seen ? ' · нове' : ''}`}
-                  />
+                  <div key={video.id} className="report-video-block">
+                    <FormVideoTile
+                      video={video}
+                      label={`Відео ${index + 1}${video.status === 'ready' && !video.seen ? ' · нове' : ''}`}
+                    />
+                    {video.status === 'ready' && (
+                      <div className="report-video-reviews">
+                        {(video.reviews ?? []).map((review) => (
+                          <div key={review.id} className="report-review-row">
+                            <button
+                              type="button"
+                              className="report-review-chip"
+                              onClick={() => setPreviewReview(review)}
+                            >
+                              <span>{formatClock(Math.floor(review.timestamp_ms / 1000))}</span>
+                              {review.comment && (
+                                <span className="report-review-snippet">{review.comment}</span>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-button"
+                              aria-label="Видалити розбір"
+                              onClick={() => void deleteReview(review.id)}
+                            >
+                              <CloseIcon />
+                            </button>
+                          </div>
+                        ))}
+                        <button
+                          type="button"
+                          className="button small"
+                          onClick={() => setReviewing({ video, exerciseName: exercise.name })}
+                        >
+                          Розбір
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 ))}
               </div>
             )}
@@ -188,6 +246,21 @@ export function ReportCard({ results, compact = false, actions }: Props) {
       </div>
 
       {actions}
+      {reviewing && (
+        <FormReviewEditor
+          video={reviewing.video}
+          exerciseName={reviewing.exerciseName}
+          onClose={() => setReviewing(null)}
+        />
+      )}
+      {previewReview && (
+        <FormReviewSheet
+          review={previewReview}
+          coachName={coach.name}
+          coachAvatarUrl={coach.avatar_url}
+          onClose={() => setPreviewReview(null)}
+        />
+      )}
     </section>
   )
 }

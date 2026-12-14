@@ -249,6 +249,7 @@ function coachClient(state: DemoState, client: DemoClient): Schemas['CoachClient
     new_videos: 0,
     gym_photos: 0,
     gym_videos: 0,
+    active_workout: null,
   }
 }
 
@@ -866,6 +867,7 @@ route('GET', '/workouts/{id}', (state, _request, [id = '']) => {
         photos: [],
         video: null,
         videos: [],
+        last_review: null,
         last_time: lastTime(state, workout.client_id, workout.id, workout.date, row.exercise_id),
         sets: row.sets.map((set) => ({
           id: set.id,
@@ -881,6 +883,8 @@ route('GET', '/workouts/{id}', (state, _request, [id = '']) => {
     }),
   } satisfies Schemas['ClientWorkout'])
 })
+
+route('GET', '/me/pulse', () => ok(null))
 
 route('PUT', '/sets/{id}/result', (state, request, [id = '']) => {
   const body = bodyOf(request)

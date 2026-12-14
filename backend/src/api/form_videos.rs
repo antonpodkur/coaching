@@ -2,8 +2,9 @@
 
 use axum::{
     Json,
+    body::Bytes,
     extract::{Path, State},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode, header::CONTENT_TYPE},
 };
 use serde::Serialize;
 use utoipa::ToSchema;
@@ -11,9 +12,11 @@ use uuid::Uuid;
 
 use crate::{
     api::coach::exercises::UploadTicket,
-    auth::CurrentClient,
+    auth::{CurrentClient, CurrentCoach},
     error::{AppResult, ErrorBody},
+    form_reviews::{self, AudioFile, FormVideoReview, NewFormVideoReview},
     form_videos,
+    photos::PhotoFile,
     state::AppState,
     video::TUS_ENDPOINT,
 };
@@ -108,5 +111,115 @@ pub async fn delete(
     Path(id): Path<Uuid>,
 ) -> AppResult<StatusCode> {
     form_videos::delete(&state, client_id, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Coach attaches a freeze-frame review (strokes, timestamp, comment) to a client's video.
+#[utoipa::path(
+    post,
+    operation_id = "create_form_video_review",
+    path = "/coach/form-videos/{id}/reviews",
+    tag = "coach",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "Form video id")),
+    request_body = NewFormVideoReview,
+    responses(
+        (status = 201, body = FormVideoReview),
+        (status = 400, body = ErrorBody, description = "`invalid_review`"),
+        (status = 401, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+    )
+)]
+pub async fn create_review(
+    State(state): State<AppState>,
+    CurrentCoach(coach_id): CurrentCoach,
+    Path(form_video_id): Path<Uuid>,
+    Json(body): Json<NewFormVideoReview>,
+) -> AppResult<(StatusCode, Json<FormVideoReview>)> {
+    let review = form_reviews::create(&state, coach_id, form_video_id, body).await?;
+    Ok((StatusCode::CREATED, Json(review)))
+}
+
+/// Uploads the captured still JPEG frame for a coach's form review.
+#[utoipa::path(
+    put,
+    operation_id = "upload_form_review_frame",
+    path = "/coach/form-video-reviews/{id}/frame",
+    tag = "coach",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "Form video review id")),
+    request_body(content = PhotoFile, content_type = "image/jpeg"),
+    responses(
+        (status = 200, body = FormVideoReview),
+        (status = 400, body = ErrorBody, description = "`invalid_photo`"),
+        (status = 401, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+        (status = 503, body = ErrorBody, description = "`photos_not_configured`"),
+    )
+)]
+pub async fn upload_review_frame(
+    State(state): State<AppState>,
+    CurrentCoach(coach_id): CurrentCoach,
+    Path(review_id): Path<Uuid>,
+    jpeg: Bytes,
+) -> AppResult<Json<FormVideoReview>> {
+    let review = form_reviews::upload_frame(&state, coach_id, review_id, jpeg.to_vec()).await?;
+    Ok(Json(review))
+}
+
+/// Uploads a short voice note for a coach's form review.
+#[utoipa::path(
+    put,
+    operation_id = "upload_form_review_audio",
+    path = "/coach/form-video-reviews/{id}/audio",
+    tag = "coach",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "Form video review id")),
+    request_body(content = AudioFile, content_type = "audio/mp4"),
+    responses(
+        (status = 200, body = FormVideoReview),
+        (status = 400, body = ErrorBody, description = "`invalid_audio`"),
+        (status = 401, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+        (status = 503, body = ErrorBody, description = "`photos_not_configured`"),
+    )
+)]
+pub async fn upload_review_audio(
+    State(state): State<AppState>,
+    CurrentCoach(coach_id): CurrentCoach,
+    Path(review_id): Path<Uuid>,
+    headers: HeaderMap,
+    audio: Bytes,
+) -> AppResult<Json<FormVideoReview>> {
+    let content_type = headers
+        .get(CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("audio/mp4");
+    let review =
+        form_reviews::upload_audio(&state, coach_id, review_id, audio.to_vec(), content_type)
+            .await?;
+    Ok(Json(review))
+}
+
+/// Deletes a coach's form video review and its stored frame/audio.
+#[utoipa::path(
+    delete,
+    operation_id = "delete_form_video_review",
+    path = "/coach/form-video-reviews/{id}",
+    tag = "coach",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "Form video review id")),
+    responses(
+        (status = 204),
+        (status = 401, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+    )
+)]
+pub async fn delete_review(
+    State(state): State<AppState>,
+    CurrentCoach(coach_id): CurrentCoach,
+    Path(review_id): Path<Uuid>,
+) -> AppResult<StatusCode> {
+    form_reviews::delete(&state, coach_id, review_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }

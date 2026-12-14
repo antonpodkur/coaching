@@ -1,0 +1,60 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT v.client_id, we.exercise_id, v.video_uid, v.status = 'ready' AS \"video_ready!\"\n           FROM form_videos v\n           JOIN workout_exercises we ON we.id = v.workout_exercise_id\n           JOIN clients c ON c.id = v.client_id\n           WHERE v.id = $1 AND c.coach_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "client_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "form_videos",
+            "name": "client_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "exercise_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workout_exercises",
+            "name": "exercise_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "video_uid",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "form_videos",
+            "name": "video_uid"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "video_ready!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "005fbfff1edce3eff603990d97d99e9a7de58ee971869128b9d8848885b43674"
+}

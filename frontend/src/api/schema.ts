@@ -186,6 +186,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/coach/clients/{id}/pulse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sends a silent presence pulse to an active client. Rate-limited per client. */
+        post: operations["send_pulse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/coach/clients/{id}/questionnaire": {
         parameters: {
             query?: never;
@@ -350,6 +367,74 @@ export interface paths {
         put?: never;
         /** The phone finished uploading; Bunny encodes the video next. */
         post: operations["finish_video_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/coach/form-video-reviews/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes a coach's form video review and its stored frame/audio. */
+        delete: operations["delete_form_video_review"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/coach/form-video-reviews/{id}/audio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Uploads a short voice note for a coach's form review. */
+        put: operations["upload_form_review_audio"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/coach/form-video-reviews/{id}/frame": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Uploads the captured still JPEG frame for a coach's form review. */
+        put: operations["upload_form_review_frame"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/coach/form-videos/{id}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Coach attaches a freeze-frame review (strokes, timestamp, comment) to a client's video. */
+        post: operations["create_form_video_review"];
         delete?: never;
         options?: never;
         head?: never;
@@ -719,6 +804,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/pulse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pops any silent presence pulse sent by the coach during this workout. */
+        get: operations["take_pulse"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/questionnaire": {
         parameters: {
             query?: never;
@@ -935,6 +1037,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ActiveWorkout: {
+            /** Format: int64 */
+            done_sets: number;
+            /** @description True once the coach already sent a pulse within the cooldown window. */
+            pulsed: boolean;
+            title: string;
+            /** Format: int64 */
+            total_sets: number;
+            /** Format: uuid */
+            workout_id: string;
+        };
         /** @description The client's answers; each is optional, and leaving one out clears it. */
         Answers: {
             /** Format: int32 */
@@ -955,6 +1068,11 @@ export interface components {
             role: "client";
             token: string;
         };
+        /**
+         * Format: binary
+         * @description Raw audio bytes for OpenAPI schema generation.
+         */
+        AudioFile: string;
         Avatar: {
             /** @description A copy of their Telegram profile photo, not one they added here. */
             from_telegram: boolean;
@@ -1009,6 +1127,7 @@ export interface components {
             description?: string | null;
             /** Format: uuid */
             id: string;
+            last_review?: components["schemas"]["FormVideoReview"] | null;
             /** @description Completed sets from the last earlier workout with this exercise. */
             last_time: components["schemas"]["PastSet"][];
             /** @description Kg × reps, reps (kg only as extra weight), or seconds in the reps fields. */
@@ -1121,6 +1240,7 @@ export interface components {
             name: string;
         };
         CoachClient: {
+            active_workout?: components["schemas"]["ActiveWorkout"] | null;
             /** @description Hidden from the list; the client cannot open the app until restored. */
             archived: boolean;
             /** @description The client's photo, or their Telegram photo; signed for a few hours. */
@@ -1268,10 +1388,34 @@ export interface components {
             id: string;
             /** Format: int32 */
             length_secs?: number | null;
+            /** @description Freeze-frame coach reviews attached to this video, newest first. */
+            reviews: components["schemas"]["FormVideoReview"][];
             /** @description Dasha has opened the report since it was ready. */
             seen: boolean;
             status: components["schemas"]["FormVideoStatus"];
             thumbnail_url?: string | null;
+        };
+        FormVideoReview: {
+            /** Format: int32 */
+            audio_duration_secs?: number | null;
+            /** @description Signed voice note, when recorded. */
+            audio_url?: string | null;
+            comment: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            form_video_id: string;
+            /** @description Signed still frame captured at `timestamp_ms`, when stored. */
+            frame_url?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @description Normalized `0..1` polylines drawn over the video frame. */
+            strokes: number[][][];
+            /** Format: int32 */
+            timestamp_ms: number;
+            /** @description Signed HLS link of the underlying client video, to jump into motion. */
+            video_hls_url?: string | null;
+            video_thumbnail_url?: string | null;
         };
         /** @enum {string} */
         FormVideoStatus: "uploading" | "processing" | "ready" | "failed";
@@ -1382,6 +1526,14 @@ export interface components {
             measure?: components["schemas"]["Measure"];
             muscle_group?: string | null;
             name: string;
+        };
+        NewFormVideoReview: {
+            /** Format: int32 */
+            audio_duration_secs?: number | null;
+            comment?: string;
+            strokes?: number[][][];
+            /** Format: int32 */
+            timestamp_ms: number;
         };
         /** @description A browser's push subscription, as `PushSubscription.toJSON()` gives it. */
         NewSubscription: {
@@ -1557,6 +1709,10 @@ export interface components {
         };
         /** @enum {string} */
         Sex: "female" | "male";
+        SpotterPulse: {
+            /** Format: date-time */
+            sent_at: string;
+        };
         SubscriptionKeys: {
             auth: string;
             p256dh: string;
@@ -2159,6 +2315,42 @@ export interface operations {
             };
         };
     };
+    send_pulse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Client id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     get_client_questionnaire: {
         parameters: {
             query?: never;
@@ -2617,6 +2809,213 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Exercise"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_form_video_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Form video review id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    upload_form_review_audio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Form video review id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "audio/mp4": components["schemas"]["AudioFile"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormVideoReview"];
+                };
+            };
+            /** @description `invalid_audio` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `photos_not_configured` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    upload_form_review_frame: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Form video review id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "image/jpeg": components["schemas"]["PhotoFile"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormVideoReview"];
+                };
+            };
+            /** @description `invalid_photo` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `photos_not_configured` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_form_video_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Form video id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewFormVideoReview"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormVideoReview"];
+                };
+            };
+            /** @description `invalid_review` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             401: {
@@ -3556,6 +3955,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MyNutrition"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    take_pulse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpotterPulse"] | null;
                 };
             };
             401: {
