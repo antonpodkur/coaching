@@ -55,13 +55,8 @@ export function ExercisePage() {
   return (
     <section className="page">
       {back}
-      {/* Remount the form when another exercise opens, so it starts from that
-          one, and once the server's copy is in, so it never saves over newer
-          data from an older copy kept on the phone. */}
-      <ExerciseForm
-        key={`${exercise.data.id}:${exercise.isFetchedAfterMount}`}
-        exercise={exercise.data}
-      />
+      {/* Remount when another exercise opens, so the form starts from that one. */}
+      <ExerciseForm key={exercise.data.id} exercise={exercise.data} />
       <VideoSection exercise={exercise.data} />
       <PhotosSection exercise={exercise.data} />
       <ArchiveButton exercise={exercise.data} />
@@ -72,10 +67,18 @@ export function ExercisePage() {
 function ExerciseForm({ exercise }: { exercise: Exercise }) {
   const { onUnauthorized } = useCoach()
   const queryClient = useQueryClient()
-  const [name, setName] = useState(exercise.name)
-  const [group, setGroup] = useState(exercise.muscle_group ?? null)
-  const [measure, setMeasure] = useState(exercise.measure)
-  const [description, setDescription] = useState(exercise.description ?? '')
+  // Only fields the user has touched override the server's copy, so a
+  // background refresh updates untouched fields without wiping typing.
+  const [edits, setEdits] = useState<{
+    name?: string
+    group?: string | null
+    measure?: Exercise['measure']
+    description?: string
+  }>({})
+  const name = edits.name ?? exercise.name
+  const group = edits.group !== undefined ? edits.group : (exercise.muscle_group ?? null)
+  const measure = edits.measure ?? exercise.measure
+  const description = edits.description ?? (exercise.description ?? '')
   const changed =
     name.trim() !== exercise.name ||
     group !== (exercise.muscle_group ?? null) ||
@@ -91,6 +94,7 @@ function ExerciseForm({ exercise }: { exercise: Exercise }) {
         }),
       ),
     onSuccess: (saved) => {
+      setEdits({})
       queryClient.setQueryData([...EXERCISES_KEY, exercise.id], saved)
       void queryClient.invalidateQueries({ queryKey: EXERCISES_KEY })
     },
@@ -113,17 +117,23 @@ function ExerciseForm({ exercise }: { exercise: Exercise }) {
         <input
           className="title-input"
           value={name}
-          onChange={(event) => setName(event.target.value)}
+          onChange={(event) => setEdits((current) => ({ ...current, name: event.target.value }))}
           maxLength={120}
         />
       </label>
       <div className="field">
         <span>Група м’язів</span>
-        <GroupPicker value={group} onChange={setGroup} />
+        <GroupPicker
+          value={group}
+          onChange={(value) => setEdits((current) => ({ ...current, group: value }))}
+        />
       </div>
       <div className="field">
         <span>Як рахувати</span>
-        <MeasurePicker value={measure} onChange={setMeasure} />
+        <MeasurePicker
+          value={measure}
+          onChange={(value) => setEdits((current) => ({ ...current, measure: value }))}
+        />
       </div>
       <label className="field">
         <span>Опис для клієнта</span>
@@ -132,7 +142,9 @@ function ExerciseForm({ exercise }: { exercise: Exercise }) {
           maxLength={1000}
           placeholder="Наприклад: широка рукоятка, хват зверху, сидіння на 4-ту позначку"
           value={description}
-          onChange={(event) => setDescription(event.target.value)}
+          onChange={(event) =>
+            setEdits((current) => ({ ...current, description: event.target.value }))
+          }
         />
       </label>
       {/* Always in place, so it is there to find; it wakes up once something changes. */}

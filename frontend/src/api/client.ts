@@ -9,10 +9,17 @@ export type Schemas = components['schemas']
 let sessionToken: string | null = null
 /** Set while a sign-in is bringing the token that calls should carry. */
 let tokenComing: { arrived: Promise<void>; arrive: () => void } | null = null
+/** Called when a non-auth request carrying the current token gets 401. */
+let onUnauthorizedHandler: (() => void) | null = null
 
 /** Sets the bearer token sent with every request; `null` signs out. */
 export function setSessionToken(token: string | null) {
   sessionToken = token
+}
+
+/** Registers what to do when a call with the current token is turned away (401). */
+export function setOnUnauthorized(handler: (() => void) | null) {
+  onUnauthorizedHandler = handler
 }
 
 /**
@@ -40,6 +47,15 @@ const auth: Middleware = {
     if (tokenComing && !schemaPath.startsWith('/auth/')) await tokenComing.arrived
     if (sessionToken) request.headers.set('Authorization', `Bearer ${sessionToken}`)
     return request
+  },
+  onResponse({ request, response, schemaPath }) {
+    if (response.status === 401 && !schemaPath.startsWith('/auth/')) {
+      // Ignore a 401 from an in-flight call that carried an older token.
+      const sent = request.headers.get('Authorization')
+      const current = sessionToken ? `Bearer ${sessionToken}` : null
+      if (sent === current) onUnauthorizedHandler?.()
+    }
+    return response
   },
 }
 

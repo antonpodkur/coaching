@@ -47,8 +47,8 @@ export function ClientNutritionPage() {
       <p className="muted small">
         Норма на кожен день, доки ти її не зміниш. Після збереження бот надішле клієнту нові цифри.
       </p>
-      {/* Starts again once the server's copy is in, not from an older one kept on the phone. */}
-      <TargetForm key={String(nutrition.isFetchedAfterMount)} clientId={id} current={current} />
+      {/* Remount when another client opens, so the form starts from them. */}
+      <TargetForm key={id} clientId={id} current={current} />
       {earlier.length > 0 && (
         <section className="stack" aria-labelledby="earlier-title">
           <h2 id="earlier-title" className="section-title">
@@ -84,10 +84,18 @@ function TargetForm({
 }) {
   const { onUnauthorized } = useCoach()
   const queryClient = useQueryClient()
-  const [protein, setProtein] = useState(current ? String(current.protein_g) : '')
-  const [fat, setFat] = useState(current ? String(current.fat_g) : '')
-  const [carbs, setCarbs] = useState(current ? String(current.carbs_g) : '')
-  const [note, setNote] = useState(current?.note ?? '')
+  // Only fields the user has touched override the server's copy, so a
+  // background refresh updates untouched fields without wiping typing.
+  const [edits, setEdits] = useState<{
+    protein?: string
+    fat?: string
+    carbs?: string
+    note?: string
+  }>({})
+  const protein = edits.protein ?? (current ? String(current.protein_g) : '')
+  const fat = edits.fat ?? (current ? String(current.fat_g) : '')
+  const carbs = edits.carbs ?? (current ? String(current.carbs_g) : '')
+  const note = edits.note ?? (current?.note ?? '')
   const grams = [readGrams(protein), readGrams(fat), readGrams(carbs)] as const
   const [proteinG, fatG, carbsG] = grams
   const readable = proteinG !== undefined && fatG !== undefined && carbsG !== undefined
@@ -113,6 +121,7 @@ function TargetForm({
         }),
       ),
     onSuccess: (saved) => {
+      setEdits({})
       queryClient.setQueryData<Schemas['NutritionHistory']>(
         nutritionQuery(clientId).queryKey,
         (history) => ({ targets: [saved.target, ...(history?.targets ?? [])] }),
@@ -124,9 +133,24 @@ function TargetForm({
   })
 
   const fields = [
-    { label: 'Білки, г', value: protein, set: setProtein, bad: proteinG === undefined },
-    { label: 'Жири, г', value: fat, set: setFat, bad: fatG === undefined },
-    { label: 'Вуглеводи, г', value: carbs, set: setCarbs, bad: carbsG === undefined },
+    {
+      label: 'Білки, г',
+      value: protein,
+      set: (value: string) => setEdits((draft) => ({ ...draft, protein: value })),
+      bad: proteinG === undefined,
+    },
+    {
+      label: 'Жири, г',
+      value: fat,
+      set: (value: string) => setEdits((draft) => ({ ...draft, fat: value })),
+      bad: fatG === undefined,
+    },
+    {
+      label: 'Вуглеводи, г',
+      value: carbs,
+      set: (value: string) => setEdits((draft) => ({ ...draft, carbs: value })),
+      bad: carbsG === undefined,
+    },
   ]
 
   return (
@@ -167,7 +191,7 @@ function TargetForm({
           maxLength={500}
           placeholder="Наприклад: 2 л води на день, білок — з кожним прийомом їжі"
           value={note}
-          onChange={(event) => setNote(event.target.value)}
+          onChange={(event) => setEdits((draft) => ({ ...draft, note: event.target.value }))}
         />
       </label>
       {save.isError && !isUnauthorized(save.error) && (

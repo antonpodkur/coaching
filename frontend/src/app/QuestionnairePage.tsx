@@ -84,8 +84,7 @@ export function QuestionnairePage({
           Необов’язково, але так програма буде точніше під тебе. Бачить лише {coachName}.
         </p>
       </header>
-      {/* Starts again once the server's copy is in, not from an older one kept on the phone. */}
-      <AnswersForm key={String(questionnaire.isFetchedAfterMount)} saved={questionnaire.data} />
+      <AnswersForm saved={questionnaire.data} />
       <GymSection questionnaire={questionnaire.data} />
       {onSignOut && (
         <button
@@ -111,9 +110,16 @@ function readWhole(text: string): number | null | undefined {
 
 function AnswersForm({ saved }: { saved: Questionnaire }) {
   const queryClient = useQueryClient()
-  const [yearText, setYearText] = useState(saved.birth_year?.toString() ?? '')
-  const [sex, setSex] = useState<Sex | null>(saved.sex ?? null)
-  const [heightText, setHeightText] = useState(saved.height_cm?.toString() ?? '')
+  // Only fields the user has touched override the server's copy, so a
+  // background refresh updates untouched fields without wiping typing.
+  const [edits, setEdits] = useState<{
+    yearText?: string
+    sex?: Sex | null
+    heightText?: string
+  }>({})
+  const yearText = edits.yearText ?? (saved.birth_year?.toString() ?? '')
+  const sex = edits.sex !== undefined ? edits.sex : (saved.sex ?? null)
+  const heightText = edits.heightText ?? (saved.height_cm?.toString() ?? '')
   const birthYear = readWhole(yearText)
   const heightCm = readWhole(heightText)
   const changed =
@@ -129,6 +135,7 @@ function AnswersForm({ saved }: { saved: Questionnaire }) {
         }),
       ),
     onSuccess: (questionnaire) => {
+      setEdits({})
       queryClient.setQueryData(QUESTIONNAIRE_KEY, questionnaire)
       markStarted(queryClient)
     },
@@ -156,7 +163,9 @@ function AnswersForm({ saved }: { saved: Questionnaire }) {
             placeholder="1995"
             value={yearText}
             className={birthYear === undefined ? 'bad' : undefined}
-            onChange={(event) => setYearText(event.target.value)}
+            onChange={(event) =>
+              setEdits((current) => ({ ...current, yearText: event.target.value }))
+            }
           />
         </label>
         <label className="field">
@@ -167,7 +176,9 @@ function AnswersForm({ saved }: { saved: Questionnaire }) {
             placeholder="170"
             value={heightText}
             className={heightCm === undefined ? 'bad' : undefined}
-            onChange={(event) => setHeightText(event.target.value)}
+            onChange={(event) =>
+              setEdits((current) => ({ ...current, heightText: event.target.value }))
+            }
           />
         </label>
       </div>
@@ -183,7 +194,12 @@ function AnswersForm({ saved }: { saved: Questionnaire }) {
               aria-checked={sex === option.value}
               aria-pressed={sex === option.value}
               // Tapping the chosen one again clears it.
-              onClick={() => setSex(sex === option.value ? null : option.value)}
+              onClick={() =>
+                setEdits((current) => ({
+                  ...current,
+                  sex: sex === option.value ? null : option.value,
+                }))
+              }
             >
               {option.label}
             </button>

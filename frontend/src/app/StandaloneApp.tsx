@@ -1,8 +1,8 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 
-import { ApiError, api, setSessionToken, unwrap } from '../api/client'
+import { ApiError, api, setOnUnauthorized, setSessionToken, unwrap } from '../api/client'
 import { CoachWorkspace } from '../coach/CoachWorkspace'
 import { KeepData } from '../shared/KeepData'
 import { Loading } from '../shared/Loading'
@@ -40,7 +40,7 @@ function keep(session: AppSession) {
  * was archived, or the app was not opened for a month. Without a network it
  * throws, and the saved session stays in use.
  */
-async function renew(): Promise<AppSession | null> {
+async function renew(queryClient: QueryClient): Promise<AppSession | null> {
   try {
     const session = unwrap(await api.POST('/auth/refresh'))
     keep(session)
@@ -49,6 +49,8 @@ async function renew(): Promise<AppSession | null> {
     if (!(err instanceof ApiError && err.status === 401)) throw err
     setSessionToken(null)
     saveSession(null)
+    forgetKeptData()
+    queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== SESSION_KEY[0] })
     return null
   }
 }
@@ -71,7 +73,7 @@ export function StandaloneApp() {
 
   const session = useQuery({
     queryKey: SESSION_KEY,
-    queryFn: renew,
+    queryFn: () => renew(queryClient),
     initialData: saved.session ?? undefined,
     // Stale from the start, so it renews as the app opens.
     initialDataUpdatedAt: 0,
@@ -107,6 +109,11 @@ export function StandaloneApp() {
     void navigate('/app', { replace: true })
   }, [queryClient, navigate])
 
+  useEffect(() => {
+    setOnUnauthorized(signedOut ? null : signOut)
+    return () => setOnUnauthorized(null)
+  }, [signedOut, signOut])
+
   if (signedOut || session.data === null) return <SignIn onSignedIn={signIn} />
 
   // Only an older token, still being renewed.
@@ -131,10 +138,11 @@ export function StandaloneApp() {
   return (
     <KeepData key={owner} owner={owner}>
       {session.data.role === 'coach' ? (
+        // 401s are already handled by the API middleware above.
         <CoachWorkspace
           base="/app"
           coach={session.data.coach}
-          onUnauthorized={signOut}
+          onUnauthorized={noop}
           onSignOut={signOut}
         />
       ) : (
@@ -143,3 +151,5 @@ export function StandaloneApp() {
     </KeepData>
   )
 }
+
+function noop() {}

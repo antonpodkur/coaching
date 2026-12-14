@@ -39,10 +39,8 @@ export function ClientEditPage() {
     <section className="page">
       {back}
       <h1>Дані клієнта</h1>
-      {/* Remount when another client opens, so the form starts from them, and
-          once the server's copy is in, so it never saves over newer data from
-          an older copy kept on the phone. */}
-      <ClientForm key={`${client.data.id}:${client.isFetchedAfterMount}`} client={client.data} />
+      {/* Remount when another client opens, so the form starts from them. */}
+      <ClientForm key={client.data.id} client={client.data} />
       {client.data.archived ? (
         <ArchivedNotice client={client.data} />
       ) : (
@@ -53,9 +51,12 @@ export function ClientEditPage() {
 }
 
 function ClientForm({ client }: { client: Client }) {
-  const [name, setName] = useState(client.name)
-  const [paidUntil, setPaidUntil] = useState(client.paid_until ?? '')
-  const save = useUpdateClient(client.id)
+  // Only fields the user has touched override the server's copy, so a
+  // background refresh updates untouched fields without wiping typing.
+  const [edits, setEdits] = useState<{ name?: string; paidUntil?: string }>({})
+  const name = edits.name ?? client.name
+  const paidUntil = edits.paidUntil ?? (client.paid_until ?? '')
+  const save = useUpdateClient(client.id, () => setEdits({}))
 
   const changes = {
     ...(name.trim() !== client.name && { name }),
@@ -66,7 +67,10 @@ function ClientForm({ client }: { client: Client }) {
   // Another month from the paid date, or from today once that has passed.
   const addMonth = () => {
     const today = localDate(new Date())
-    setPaidUntil(addMonths(paidUntil && paidUntil >= today ? paidUntil : today, 1))
+    setEdits((current) => ({
+      ...current,
+      paidUntil: addMonths(paidUntil && paidUntil >= today ? paidUntil : today, 1),
+    }))
   }
 
   const submit = (event: FormEvent) => {
@@ -78,14 +82,20 @@ function ClientForm({ client }: { client: Client }) {
     <form className="stack" onSubmit={submit}>
       <label className="field">
         <span>Ім’я</span>
-        <input value={name} onChange={(event) => setName(event.target.value)} maxLength={80} />
+        <input
+          value={name}
+          onChange={(event) => setEdits((current) => ({ ...current, name: event.target.value }))}
+          maxLength={80}
+        />
       </label>
       <div className="field">
         <span id="paid-until-label">Оплачено до</span>
         <input
           type="date"
           value={paidUntil}
-          onChange={(event) => setPaidUntil(event.target.value)}
+          onChange={(event) =>
+            setEdits((current) => ({ ...current, paidUntil: event.target.value }))
+          }
           aria-labelledby="paid-until-label"
         />
         <div className="chips wrap">
@@ -93,7 +103,11 @@ function ClientForm({ client }: { client: Client }) {
             +1 місяць
           </button>
           {paidUntil && (
-            <button type="button" className="chip" onClick={() => setPaidUntil('')}>
+            <button
+              type="button"
+              className="chip"
+              onClick={() => setEdits((current) => ({ ...current, paidUntil: '' }))}
+            >
               Без дати
             </button>
           )}

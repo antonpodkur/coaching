@@ -6,6 +6,7 @@ import {
   api,
   holdRequests,
   releaseRequests,
+  setOnUnauthorized,
   setSessionToken,
   unwrap,
 } from '../api/client'
@@ -16,6 +17,7 @@ import { Screen } from '../shared/Screen'
 import { forgetKeptData } from '../shared/keptData'
 import { ClientApp } from './ClientApp'
 import { installSwipeBack } from './gestures'
+import { flush } from './outbox'
 import {
   type AppSession,
   SESSION_KEY,
@@ -71,6 +73,7 @@ async function signIn(initData: string, queryClient: QueryClient): Promise<AppSe
     } catch (err) {
       if (refused(err)) {
         // No longer let in, e.g. archived: the phone forgets them.
+        setSessionToken(null)
         forgetSession()
         forgetKeptData()
         throw err
@@ -90,6 +93,7 @@ async function signIn(initData: string, queryClient: QueryClient): Promise<AppSe
       // What failed or was refused with the old token goes again.
       missedSignIn = false
       void queryClient.invalidateQueries({ predicate: (query) => query.meta?.keep !== false })
+      if (session.role === 'client') void flush()
     }
     return session
   } finally {
@@ -118,9 +122,16 @@ export function MiniApp() {
     void queryClient.refetchQueries({ queryKey: SESSION_KEY }, { cancelRefetch: false })
   }, [queryClient])
 
+  // Any 401 (coach, client, or outbox) triggers re-sign-in from one place,
+  // ignoring stale 401s from calls that carried an older token.
+  useEffect(() => {
+    setOnUnauthorized(onUnauthorized)
+    return () => setOnUnauthorized(null)
+  }, [onUnauthorized])
+
   // Decided before anything below renders, so no call goes out with an old token.
   const [start] = useState(() => {
-    if (!webApp || webApp.initDataUnsafe.start_param) return null
+    if (!webApp || webApp.initDataUnsafe.start_param?.startsWith('inv_')) return null
     const last = lastSession(webApp.initDataUnsafe.user?.id)
     if (!last) return null
     if (last.tokenWorks) setSessionToken(last.session.token)
@@ -204,10 +215,13 @@ export function MiniApp() {
   return (
     <KeepData key={owner} owner={owner}>
       {session.data.role === 'coach' ? (
-        <CoachWorkspace base="/app" coach={session.data.coach} onUnauthorized={onUnauthorized} />
+        // 401s are already handled by the API middleware above.
+        <CoachWorkspace base="/app" coach={session.data.coach} onUnauthorized={noop} />
       ) : (
         <ClientApp client={session.data.client} />
       )}
     </KeepData>
   )
 }
+
+function noop() {}
